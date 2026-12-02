@@ -8,7 +8,7 @@ import {
 } from 'react-router-dom';
 
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { CartProvider } from './context/CartContext';
+import { CartProvider, useCart } from './context/CartContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { WishlistProvider } from './context/WishlistContext';
 
@@ -53,6 +53,8 @@ const ProtectedRoute = ({
   return <>{children}</>;
 };
 
+
+
 const AdminRoute = ({
   children,
 }: {
@@ -71,9 +73,16 @@ function AppContent() {
   usePageTracker();
   useScrollToTop();
 
+  const { cart } = useCart();
+
+  const totalQuantity = cart.reduce(
+    (total, item) => total + Number(item.quantity || 0),
+    0
+  );
+
   return (
     <div className="flex min-h-screen flex-col">
-      <Navbar />
+      <Navbar cartCount={totalQuantity} />
 
       <main className="flex-grow">
         <Routes>
