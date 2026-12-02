@@ -2,9 +2,11 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Search } from 'lucide-react';
 import api from '../../lib/api';
 import { h } from './shared';
+import ReviewsTab from './ReviewsTab';
 
 export default function CustomersTab({ token }: { token: string | null }) {
   const [customers, setCustomers] = useState<any[]>([]);
+  const [activeView, setActiveView] = useState<'customers' | 'reviews'>('customers');
   const [search, setSearch] = useState('');
   const [showDropdown, setShowDropdown] = useState(false);
   const [page, setPage] = useState(1);
@@ -51,8 +53,37 @@ export default function CustomersTab({ token }: { token: string | null }) {
     return () => document.removeEventListener('mousedown', handler);
   }, []);
 
-  return (
-    <div>
+return (
+  <div>
+    {/* Tab switcher */}
+    <div className="flex items-center gap-2 mb-6 border-b-2 border-z-border/20">
+      <button
+        onClick={() => setActiveView('customers')}
+        className={`px-4 py-3 text-xs font-mono font-black uppercase tracking-widest transition-all border-b-4 ${
+          activeView === 'customers'
+            ? 'border-z-orange text-z-orange'
+            : 'border-transparent text-z-muted hover:text-z-ink'
+        }`}
+      >
+        Customers
+      </button>
+
+      <button
+        onClick={() => setActiveView('reviews')}
+        className={`px-4 py-3 text-xs font-mono font-black uppercase tracking-widest transition-all border-b-4 ${
+          activeView === 'reviews'
+            ? 'border-z-orange text-z-orange'
+            : 'border-transparent text-z-muted hover:text-z-ink'
+        }`}
+      >
+        Reviews
+      </button>
+    </div>
+
+    {/* Customers tab */}
+    {activeView === 'customers' && (
+      <>
+        <div>
       <div className="flex items-center justify-between mb-4">
         <h2 className="font-display font-black text-xl uppercase tracking-tighter text-z-ink">Customers <span className="text-z-orange">({filtered.length})</span></h2>
         <div className="relative" ref={searchRef}>
@@ -106,6 +137,14 @@ export default function CustomersTab({ token }: { token: string | null }) {
           <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages}
             className="px-3 py-1 text-[10px] font-mono font-black uppercase border-2 border-z-border/30 disabled:opacity-30 hover:border-z-orange hover:text-z-orange transition-all active:scale-95">Next</button>
         </div>
+      )}
+    </div>
+      </>
+    )}
+
+    {/* Reviews tab */}
+          {activeView === 'reviews' && (
+        <ReviewsTab token={token} />
       )}
     </div>
   );

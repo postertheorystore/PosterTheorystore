@@ -1,6 +1,15 @@
 import { Router } from "express";
 import multer from "multer";
 import { authenticateToken, isAdmin } from "../middleware/authMiddleware.ts";
+
+import { uploadReviewImage } from "../controllers/reviewController.ts";
+import {
+  getAdminReviews,
+  createReview,
+  updateReview,
+  updateReviewStatus,
+  deleteReview,
+} from "../controllers/reviewController.ts";
 import {
   getDashboard,
   getCollections, createCollection, updateCollection, deleteCollection,
@@ -38,7 +47,19 @@ const upload = multer({
     else cb(new Error("Only image files allowed"));
   },
 });
-
+const reviewImageUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 5 * 1024 * 1024, // 5 MB
+  },
+  fileFilter: (_req, file, cb) => {
+    if (file.mimetype.startsWith("image/")) {
+      cb(null, true);
+    } else {
+      cb(new Error("Only image files are allowed"));
+    }
+  },
+});
 // All routes require admin auth
 router.use(authenticateToken, isAdmin);
 
@@ -97,6 +118,18 @@ router.delete("/coupons/:id", deleteCoupon);
 
 // Customers
 router.get("/customers", getCustomers);
+
+// Reviews
+router.get("/reviews", getAdminReviews);
+router.post("/reviews", createReview);
+router.put("/reviews/:id", updateReview);
+router.patch("/reviews/:id/status", updateReviewStatus);
+router.delete("/reviews/:id", deleteReview);
+router.post(
+  "/reviews/upload-image",
+  reviewImageUpload.single("image"),
+  uploadReviewImage
+);
 
 // Homepage
 router.get("/homepage", getHomepageConfig);

@@ -22,6 +22,7 @@ import { initStorage } from "./server/config/initStorage.js";
 import favourites from "./server/routes/favourites.js";
 import couponRoutes from "./server/routes/coupons.js";
 import saleRoutes from "./server/routes/sales.js";
+import reviewRoutes from "./server/routes/review.js";
 // Cashfree
 import paymentRoutes from "./server/routes/payment.js";
 import { cashfreeWebhook } from "./server/controllers/Paymentcontroller.js";
@@ -71,6 +72,7 @@ async function startServer() {
     app.use("/api/export", exportRoutes);
     app.use("/api/admin", adminRoutes);
     app.use("/api/profile/favourites", favourites);
+    app.use("/api/reviews", reviewRoutes);
     app.post("/api/coupons/test", (req, res) => {
         res.json({
             message: "Coupon route is working"

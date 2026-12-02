@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { ShieldAlert, LayoutDashboard, Image, Package, DollarSign, Ticket, Megaphone, Users, Home, BarChart3 } from 'lucide-react';
+import { ShieldAlert, LayoutDashboard, Image, Package, DollarSign, Ticket, Megaphone, Users, Home, BarChart3, Star } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import DashboardTab from './admin/DashboardTab';
@@ -12,8 +12,9 @@ import SalesTab from './admin/SalesTab';
 import CustomersTab from './admin/CustomersTab';
 import HomepageTab from './admin/HomepageTab';
 import AnalyticsTab from './admin/AnalyticsTab';
+import ReviewsTab from './admin/ReviewsTab';
 
-type Tab = 'dashboard' | 'posters' | 'orders' | 'pricing' | 'coupons' | 'sales' | 'customers' | 'homepage' | 'analytics';
+type Tab = 'dashboard' | 'posters' | 'orders' | 'pricing' | 'coupons' | 'sales' | 'customers' | 'homepage' | 'analytics' | 'reviews';;
 
 export default function Admin() {
   const { user, token } = useAuth();
@@ -39,6 +40,7 @@ export default function Admin() {
     { id: 'customers', label: 'Customers', icon: <Users className="w-4 h-4" /> },
     { id: 'homepage', label: 'Homepage', icon: <Home className="w-4 h-4" /> },
     { id: 'analytics', label: 'Analytics', icon: <BarChart3 className="w-4 h-4" /> },
+    {id: 'reviews', label: 'Reviews', icon: <Star className="w-4 h-4" />,},
   ];
 
   return (
@@ -73,6 +75,7 @@ export default function Admin() {
         {activeTab === 'customers' && <CustomersTab token={token} />}
         {activeTab === 'homepage' && <HomepageTab token={token} />}
         {activeTab === 'analytics' && <AnalyticsTab token={token} />}
+        {activeTab === 'reviews' && <ReviewsTab token={token} />}
       </div>
     </div>
   );

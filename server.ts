@@ -26,6 +26,7 @@ import { authenticateToken } from "./server/middleware/authMiddleware.ts";
 import favourites from "./server/routes/favourites.ts";
 import couponRoutes from "./server/routes/coupons.ts";
 import saleRoutes from "./server/routes/sales.ts";
+import reviewRoutes from "./server/routes/review.ts";
 
 
 // Cashfree
@@ -96,6 +97,7 @@ async function startServer() {
   app.use("/api/export", exportRoutes);
   app.use("/api/admin", adminRoutes);
   app.use("/api/profile/favourites", favourites);
+  app.use("/api/reviews", reviewRoutes);
   
 
 

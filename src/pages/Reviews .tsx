@@ -1,4 +1,5 @@
-import React, { useLayoutEffect, useRef } from 'react';
+import React, { useEffect,useLayoutEffect, useRef, useState } from 'react';
+import api from '../lib/api';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { motion } from 'motion/react';
@@ -161,6 +162,55 @@ const Reviews = () => {
   const pageRef = useRef<HTMLDivElement>(null);
   const heroRef = useRef<HTMLDivElement>(null);
   const boardRef = useRef<HTMLDivElement>(null);
+  const [reviews, setReviews] = useState<Review[]>([]);
+const [loading, setLoading] = useState(true);
+const [error, setError] = useState('');
+
+const placeholders = [
+  Placeholder1,
+  Placeholder2,
+  Placeholder3,
+  Placeholder4,
+  Placeholder5,
+  Placeholder6,
+];
+
+useEffect(() => {
+  const fetchReviews = async () => {
+    try {
+      setLoading(true);
+      setError('');
+
+      const response = await api.get('/api/reviews');
+
+      const data = Array.isArray(response.data)
+        ? response.data
+        : response.data.reviews || [];
+
+      const mappedReviews: Review[] = data.map(
+        (review: any, index: number) => ({
+          id: review.id,
+          name: review.name || review.customer_name || 'Customer',
+          quote: review.quote || review.review_text || '',
+          image: review.image || review.image_url || placeholders[index % placeholders.length],
+          rating: Math.min(5, Math.max(0, Number(review.rating) || 5)),
+          span: ['short', 'tall', 'wide'].includes(review.span)
+            ? review.span
+            : 'short',
+        })
+      );
+
+      setReviews(mappedReviews);
+    } catch (err) {
+      console.error('Failed to fetch reviews:', err);
+      setError('Unable to load reviews. Please try again later.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  fetchReviews();
+}, []);
 
   useLayoutEffect(() => {
     if (!pageRef.current) return;
@@ -207,7 +257,7 @@ const Reviews = () => {
     }, pageRef);
 
     return () => ctx.revert();
-  }, []);
+  }, [reviews]);
 
   return (
     <section ref={pageRef} className="pt-24 sm:pt-40 pb-32 min-h-screen bg-z-ink text-z-paper overflow-hidden">
@@ -225,9 +275,27 @@ const Reviews = () => {
           ref={boardRef}
           className="max-w-[1400px] mx-auto columns-1 sm:columns-2 lg:columns-3 gap-6 sm:gap-8"
         >
-          {REVIEWS.map((review, i) => (
-            <Pin key={review.id} review={review} tilt={TILT[i % TILT.length]} />
-          ))}
+          {loading ? (
+  <div className="py-20 text-center font-mono uppercase tracking-widest text-z-paper/60">
+    Loading reviews...
+  </div>
+) : error ? (
+  <div className="py-20 text-center font-mono text-red-400">
+    {error}
+  </div>
+) : reviews.length === 0 ? (
+  <div className="py-20 text-center font-mono uppercase tracking-widest text-z-paper/60">
+    No reviews yet.
+  </div>
+) : (
+  reviews.map((review, i) => (
+    <Pin
+      key={review.id}
+      review={review}
+      tilt={TILT[i % TILT.length]}
+    />
+  ))
+)}
         </div>
       </div>
 

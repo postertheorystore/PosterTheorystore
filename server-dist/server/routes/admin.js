@@ -1,6 +1,8 @@
 import { Router } from "express";
 import multer from "multer";
 import { authenticateToken, isAdmin } from "../middleware/authMiddleware.js";
+import { uploadReviewImage } from "../controllers/reviewController.js";
+import { getAdminReviews, createReview, updateReview, updateReviewStatus, deleteReview, } from "../controllers/reviewController.js";
 import { getDashboard, getCollections, createCollection, updateCollection, deleteCollection, getLayouts, createLayout, updateLayout, deleteLayout, getSizes, createSize, updateSize, deleteSize, getPricing, upsertPricing, deletePricing, getAdminProducts, getProductStats, createProduct, updateProduct, deleteProduct, deleteProductImage, uploadProductImages, setMainImage, getAdminOrders, updateOrderStatus, getOrderHistory, getCustomRequests, updateCustomRequestStatus, getCoupons, createCoupon, updateCoupon, deleteCoupon, getCustomers, getPromotionSettings, updatePromotionSettings, getHomepageConfig, updateHomepageConfig, uploadHomepageImage, getCouriers, createCourier, updateCourier, deleteCourier, getFramePricing, upsertFramePricing, deleteFramePricing, getMaterialPricing, upsertMaterialPricing, } from "../controllers/adminController.js";
 import { getAnalytics } from "../controllers/analyticsController.js";
 import { getSales, getSaleById, createSale, updateSale, deleteSale, } from "../controllers/saleController.js";
@@ -14,6 +16,20 @@ const upload = multer({
             cb(null, true);
         else
             cb(new Error("Only image files allowed"));
+    },
+});
+const reviewImageUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: {
+        fileSize: 5 * 1024 * 1024, // 5 MB
+    },
+    fileFilter: (_req, file, cb) => {
+        if (file.mimetype.startsWith("image/")) {
+            cb(null, true);
+        }
+        else {
+            cb(new Error("Only image files are allowed"));
+        }
     },
 });
 // All routes require admin auth
@@ -63,6 +79,13 @@ router.put("/coupons/:id", updateCoupon);
 router.delete("/coupons/:id", deleteCoupon);
 // Customers
 router.get("/customers", getCustomers);
+// Reviews
+router.get("/reviews", getAdminReviews);
+router.post("/reviews", createReview);
+router.put("/reviews/:id", updateReview);
+router.patch("/reviews/:id/status", updateReviewStatus);
+router.delete("/reviews/:id", deleteReview);
+router.post("/reviews/upload-image", reviewImageUpload.single("image"), uploadReviewImage);
 // Homepage
 router.get("/homepage", getHomepageConfig);
 router.put("/homepage", updateHomepageConfig);
