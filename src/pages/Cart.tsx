@@ -115,19 +115,11 @@ if (
   promotion.buy_quantity > 0 &&
   promotion.free_quantity > 0
 ) {
-  const buy = promotion.buy_quantity;
-  const free = promotion.free_quantity;
-  const bundleSize = buy + free;
-
-  const completeBundles = Math.floor(quantity / bundleSize);
-  const remainingQuantity = quantity % bundleSize;
-
-  const partialFree = Math.min(
-    Math.max(remainingQuantity - buy, 0),
-    free
+  const completedBundles = Math.floor(
+    quantity / promotion.buy_quantity
   );
 
-  freeQuantity = completeBundles * free + partialFree;
+  freeQuantity = completedBundles * promotion.free_quantity;
 }
 
     const addedFreeQuantity = displayCart
@@ -285,7 +277,7 @@ const handleProceedToAddress = async () => {
        
         <header className="mb-20 border-b-4 border-z-border pb-8 flex items-baseline justify-between">
           <h1 className="font-display font-black text-6xl md:text-8xl uppercase tracking-tighter   leading-none">
-            {step === 'cart' && <><span className="">Your</span>_Bag_</>}
+            {step === 'cart' && <><span className="">Your</span> Bag</>}
             {step === 'address' && <>Select_<span className="">Address</span></>}
             {step === 'confirm' && <>Confirm_<span className="">Order</span></>}
           </h1>
@@ -298,26 +290,24 @@ const handleProceedToAddress = async () => {
   !promotionLoading && (
     <div className="mb-10 space-y-4">
       {promotionSummary.map((group) => {
-        const bundleSize =
-      promotion.buy_quantity + promotion.free_quantity;
+        const bundleSize = promotion.buy_quantity;
 
-      const completedTiers = Math.floor(
-        group.quantity / bundleSize
-      );
+const completedTiers = Math.floor(
+  group.quantity / bundleSize
+);
 
-      const quantityInCurrentTier =
-        group.quantity % bundleSize;
+const quantityInCurrentTier =
+  group.quantity % bundleSize;
 
-      const remainingToNextTier =
-        quantityInCurrentTier === 0
-          ? bundleSize
-          : bundleSize - quantityInCurrentTier;
+const remainingToNextTier =
+  quantityInCurrentTier === 0
+    ? bundleSize
+    : bundleSize - quantityInCurrentTier;
 
-      const progress =
-        group.quantity > 0 && quantityInCurrentTier === 0
-          ? 100
-          : (quantityInCurrentTier / bundleSize) * 100;
-
+const progress =
+  quantityInCurrentTier === 0 && group.quantity > 0
+    ? 100
+    : (quantityInCurrentTier / bundleSize) * 100;
           const hasUnlockedReward = group.freeQuantity > 0;
 
         return (
@@ -330,6 +320,9 @@ const handleProceedToAddress = async () => {
                 <p className="font-display font-black text-lg uppercase">
                   {promotion.name}
                 </p>
+                <span className="inline-block mt-2 bg-z-orange text-white px-3 py-1 text-[10px] font-mono font-black uppercase">
+                    BUY {promotion.buy_quantity} GET {promotion.free_quantity} FREE
+                  </span>
 
                 <p className="text-[10px] font-mono text-z-muted uppercase mt-1">
                   SIZE: {group.size}
@@ -347,25 +340,7 @@ const handleProceedToAddress = async () => {
                 style={{ width: `${progress}%` }}
               />
             </div>
-            {group.freeQuantity > 0 && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    navigate('/collection', {
-                      state: {
-                        promotionSelection: {
-                          size: group.size,
-                          promotionId: promotion.id,
-                          quantity: group.freeQuantity,
-                        },
-                      },
-                    })
-                  }
-                  className="mt-5 w-full sm:w-auto sticker-btn bg-z-ink text-z-paper px-6 py-3"
-                >
-                  CHOOSE {group.freeQuantity} FREE POSTERS
-                </button>
-)}
+            
 
             <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
@@ -375,9 +350,18 @@ const handleProceedToAddress = async () => {
                       {group.freeQuantity} FREE POSTERS UNLOCKED!
                     </p>
 
-                    <p className="font-mono text-[10px] text-z-muted uppercase mt-1">
-                      {group.addedFreeQuantity} / {group.freeQuantity} FREE POSTERS ADDED
-                    </p>
+                    <div className="mt-5 border-2 border-dashed border-z-border bg-z-paper p-4">
+                      <p className="font-mono text-[10px] font-black uppercase tracking-wider text-z-ink">
+                        IMPORTANT: FREE POSTER SIZE
+                      </p>
+
+                      <p className="font-mono text-[10px] text-z-muted uppercase mt-2 leading-relaxed">
+                        Free posters must be selected in the same size ({group.size})
+                        as the eligible posters in your cart.
+                      </p>
+                    </div>
+
+                    
                   </>
                 ) : (
                   <>
