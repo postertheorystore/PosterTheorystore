@@ -209,12 +209,13 @@ export const generateInvoicePdf = (
       const items = Array.isArray(data.items) ? data.items : [];
 
       const columns = [
-        { title: "Product", width: 170 },
-        { title: "Size / Details", width: 100 },
-        { title: "Qty", width: 45 },
-        { title: "Unit Price", width: 90 },
-        { title: "Line Total", width: 106 },
-        ];
+      { title: "Product", width: 125 },
+      { title: "HSN", width: 55 },
+      { title: "Qty", width: 35 },
+      { title: "Taxable Price", width: 95 },
+      { title: "GST (18%)", width: 95 },
+      { title: "Line Total", width: 102 },
+    ];
 
       const tableX = left;
       const tableY = 439;
@@ -246,10 +247,22 @@ export const generateInvoicePdf = (
 
       items.forEach((item: any) => {
         const quantity = Number(item.quantity || 0);
-        const unitPrice = Number(item.price || 0);
-        const lineTotal = quantity * unitPrice;
+const unitPrice = Number(item.price || 0);
 
-        merchandiseSubtotal += lineTotal;
+// Prices already include 18% GST.
+const lineTotal = quantity * unitPrice;
+
+const isFree = item.isFree || item.promotionFree;
+
+const taxableAmount = isFree
+  ? 0
+  : lineTotal / 1.18;
+
+const gstAmount = isFree
+  ? 0
+  : lineTotal - taxableAmount;
+
+merchandiseSubtotal += lineTotal;
 
         const details = [
           item.size,
@@ -279,12 +292,13 @@ export const generateInvoicePdf = (
         }
 
         const rowValues = [
-          String(item.title || "Product"),
-          details || "Standard",
-          String(quantity),
-          money(unitPrice),
-          money(lineTotal),
-        ];
+      String(item.title || "Product"),
+      String(item.hsn_code || item.hsn || "N/A"),
+      String(quantity),
+      money(taxableAmount),
+      `${money(gstAmount)} (18%)`,
+      money(lineTotal),
+    ];
 
         let x = tableX;
 
@@ -328,6 +342,15 @@ export const generateInvoicePdf = (
       const couponDiscount = Number(data.couponDiscount || 0);
       const deliveryCharge = Number(data.deliveryCharge || 0);
       const totalPaid = Number(data.total || 0);
+
+      // Coupon discount is assumed to apply to merchandise.
+      const discountedMerchandise = Math.max(
+        0,
+        merchandiseSubtotal - couponDiscount
+      );
+
+const taxableSubtotal = discountedMerchandise / 1.18;
+const totalGst = discountedMerchandise - taxableSubtotal;
 
       const summaryX = right - 265;
       const summaryWidth = 265;
