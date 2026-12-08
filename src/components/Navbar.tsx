@@ -340,7 +340,7 @@ export default function Navbar({ cartCount = 0 }: NavbarProps) {
 
   return (
     <>
-      <header className={`fixed border-dashed border-b border-white top-0 left-0 right-0 z-[100] transition-all duration-300 ${scrolled ? "bg-black/95 backdrop-blur-xl border-b-0" : "bg-black "}`}>
+      <header className={`fixed  border-white top-0 left-0 right-0 z-[100] transition-all duration-300 ${scrolled ? "bg-black/95 backdrop-blur-xl border-b-0" : "bg-black "}`}>
         <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 ">
           <div className="h-[80px] flex items-center justify-between relative">
             {/* LEFT — LOGO */}
