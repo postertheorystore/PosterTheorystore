@@ -17,6 +17,12 @@ interface Address {
   is_default: boolean;
 }
 
+interface PromotionTier {
+  buy_quantity: number;
+  free_quantity: number;
+  is_active?: boolean;
+}
+
 interface PromotionSettings {
   id: number;
   name: string;
@@ -24,6 +30,7 @@ interface PromotionSettings {
   free_quantity: number;
   eligible_category: string;
   is_active: boolean;
+  tiers?: PromotionTier[];
 }
 export default function Cart() {
   const { cart, cartLoading, displayCart, removeFromCart, updateQuantity, total } = useCart();
@@ -97,30 +104,40 @@ const eligibleGroups = cart.reduce<Record<string, typeof cart>>(
   {}
 );
 
+
 const promotionSummary = Object.entries(eligibleGroups).map(
   ([size, items]) => {
     const quantity = items.reduce(
-      (sum, item) => sum + item.quantity,
+      (sum, item) => sum + Number(item.quantity || 0),
       0
     );
 
-    const bundleSize =
-      (promotion?.buy_quantity || 0) +
-      (promotion?.free_quantity || 0);
+    // Use active tiers, ordered from lowest to highest.
+    const activeTiers = (promotion?.tiers || [])
+      .filter(
+        tier =>
+          tier.buy_quantity > 0 &&
+          tier.free_quantity >= 0 &&
+          tier.is_active !== false
+      )
+      .sort((a, b) => a.buy_quantity - b.buy_quantity);
 
-    let freeQuantity = 0;
+    // Highest qualifying tier determines the TOTAL free reward.
+    const qualifyingTier = [...activeTiers]
+      .reverse()
+      .find(tier => quantity >= tier.buy_quantity);
 
-if (
-  promotion?.is_active &&
-  promotion.buy_quantity > 0 &&
-  promotion.free_quantity > 0
-) {
-  const completedBundles = Math.floor(
-    quantity / promotion.buy_quantity
-  );
+    const nextTier = activeTiers.find(
+      tier => quantity < tier.buy_quantity
+    );
 
-  freeQuantity = completedBundles * promotion.free_quantity;
-}
+    // Backwards compatibility for promotions without configured tiers.
+    const freeQuantity = activeTiers.length
+      ? Number(qualifyingTier?.free_quantity || 0)
+      : promotion?.buy_quantity
+        ? Math.floor(quantity / promotion.buy_quantity) *
+          promotion.free_quantity
+        : 0;
 
     const addedFreeQuantity = displayCart
       .filter(item => {
@@ -128,9 +145,7 @@ if (
 
         const freeSize = String(
           item.customSpecs?.size || item.size || ""
-        )
-          .trim()
-          .toUpperCase();
+        ).trim().toUpperCase();
 
         return freeSize === size;
       })
@@ -141,10 +156,13 @@ if (
       quantity,
       freeQuantity,
       addedFreeQuantity,
+      qualifyingTier,
+      nextTier,
       items,
     };
   }
 );
+
 
 // Calculate rewards using PAID quantity only.
 
@@ -289,108 +307,125 @@ const handleProceedToAddress = async () => {
   promotion?.is_active &&
   !promotionLoading && (
     <div className="mb-10 space-y-4">
-      {promotionSummary.map((group) => {
-        const bundleSize = promotion.buy_quantity;
+      
 
-const completedTiers = Math.floor(
-  group.quantity / bundleSize
-);
+{promotionSummary.map(group => {
+  const activeTiers = (promotion?.tiers || [])
+    .filter(tier =>
+      tier.buy_quantity > 0 &&
+      tier.is_active !== false
+    )
+    .sort((a, b) => a.buy_quantity - b.buy_quantity);
 
-const quantityInCurrentTier =
-  group.quantity % bundleSize;
+  const maxQuantity = activeTiers.length
+    ? activeTiers[activeTiers.length - 1].buy_quantity
+    : 1;
 
-const remainingToNextTier =
-  quantityInCurrentTier === 0
-    ? bundleSize
-    : bundleSize - quantityInCurrentTier;
+  const progress = Math.min(
+    (group.quantity / maxQuantity) * 100,
+    100
+  );
 
-const progress =
-  quantityInCurrentTier === 0 && group.quantity > 0
-    ? 100
-    : (quantityInCurrentTier / bundleSize) * 100;
-          const hasUnlockedReward = group.freeQuantity > 0;
+  const nextTier = group.nextTier;
+  const qualifyingTier = group.qualifyingTier;
 
-        return (
+  return (
+    <div
+      key={group.size}
+      className="border-2 border-z-border bg-z-paper p-5"
+    >
+      <div className="flex justify-between items-start gap-4">
+        <div>
+          <p className="font-display font-black text-lg uppercase">
+            {promotion.name}
+          </p>
+
+          <p className="text-[10px] font-mono text-z-muted uppercase mt-2">
+            SIZE: {group.size}
+          </p>
+        </div>
+
+        <span className="text-[10px] font-mono font-black uppercase border-2 border-z-border px-3 py-2">
+          {group.quantity} PAID
+        </span>
+      </div>
+
+      {/* Tier milestones */}
+      <div className="mt-7">
+        <div className="relative h-3 bg-z-border rounded-full overflow-hidden">
           <div
-            key={group.size}
-            className="border-2 border-z-border bg-z-paper p-5"
-          >
-            <div className="flex justify-between items-center gap-4">
-              <div>
-                <p className="font-display font-black text-lg uppercase">
-                  {promotion.name}
-                </p>
-                <span className="inline-block mt-2 bg-z-orange text-white px-3 py-1 text-[10px] font-mono font-black uppercase">
-                    BUY {promotion.buy_quantity} GET {promotion.free_quantity} FREE
-                  </span>
+            className="h-full bg-z-orange rounded-full transition-all duration-700 ease-out"
+            style={{ width: `${progress}%` }}
+          />
+        </div>
 
-                <p className="text-[10px] font-mono text-z-muted uppercase mt-1">
-                  SIZE: {group.size}
-                </p>
-              </div>
+        <div className="relative flex justify-between mt-3">
+          {activeTiers.map(tier => {
+            const unlocked =
+              group.quantity >= tier.buy_quantity;
 
-              <span className="text-[10px] font-mono font-black uppercase border-2 border-z-border px-3 py-2">
-                {group.quantity} / {bundleSize}
-              </span>
-            </div>
+            const position =
+              (tier.buy_quantity / maxQuantity) * 100;
 
-            <div className="mt-4 h-2 bg-z-border overflow-hidden">
+            return (
               <div
-                className="h-full bg-z-ink transition-all duration-500"
-                style={{ width: `${progress}%` }}
-              />
-            </div>
-            
-
-            <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                {hasUnlockedReward ? (
-                  <>
-                    <p className="font-display font-black text-xl uppercase">
-                      {group.freeQuantity} FREE POSTERS UNLOCKED!
-                    </p>
-
-                    <div className="mt-5 border-2 border-dashed border-z-border bg-z-paper p-4">
-                      <p className="font-mono text-[10px] font-black uppercase tracking-wider text-z-ink">
-                        IMPORTANT: FREE POSTER SIZE
-                      </p>
-
-                      <p className="font-mono text-[10px] text-z-muted uppercase mt-2 leading-relaxed">
-                        Free posters must be selected in the same size ({group.size})
-                        as the eligible posters in your cart.
-                      </p>
-                    </div>
-
-                    
-                  </>
-                ) : (
-                  <>
-                    <p className="font-display font-black text-lg uppercase">
-                      Add {remainingToNextTier} more posters
-                    </p>
-
-                    <p className="font-mono text-[10px] text-z-muted uppercase mt-1">
-                      Unlock {promotion.free_quantity} free posters
-                    </p>
-                  </>
-                )}
-              </div>
-
-              <span
-                className={`font-mono text-xs font-black uppercase ${
-                  hasUnlockedReward ? "text-green-600" : "text-z-muted"
-                }`}
+                key={tier.buy_quantity}
+                className="absolute flex flex-col items-center"
+                style={{
+                  left: `${position}%`,
+                  transform: 'translateX(-50%)'
+                }}
               >
-                {hasUnlockedReward
-                  ? `${completedTiers} REWARD TIER${completedTiers > 1 ? "S" : ""} UNLOCKED`
-                  : "KEEP SHOPPING"}
-              </span>
-            </div>
+                <div
+                  className={`w-4 h-4 rounded-full border-[3px] border-z-paper -mt-[25px] ${
+                    unlocked ? 'bg-green-600' : 'bg-z-muted'
+                  }`}
+                />
 
-            
-          </div>
-        );
-      })}
+                <p className={`text-[9px] font-mono font-black whitespace-nowrap mt-1 ${
+                  unlocked ? 'text-green-600' : 'text-z-muted'
+                }`}>
+                  {tier.buy_quantity}
+                </p>
+
+                <p className="text-[8px] font-mono font-bold text-z-muted whitespace-nowrap">
+                  +{tier.free_quantity} FREE
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="mt-12 pt-3">
+        {qualifyingTier && (
+          <p className="font-display font-black text-xl uppercase text-green-600">
+            {qualifyingTier.free_quantity} FREE POSTERS UNLOCKED!
+          </p>
+        )}
+
+        {nextTier ? (
+          <p className="font-mono text-[10px] font-black uppercase mt-2 text-z-ink">
+            Add {nextTier.buy_quantity - group.quantity} more paid posters
+            to unlock {nextTier.free_quantity} free posters.
+          </p>
+        ) : (
+          <p className="font-mono text-[10px] font-black uppercase mt-2 text-green-600">
+            Maximum promotion tier unlocked!
+          </p>
+        )}
+
+        {group.freeQuantity > 0 && (
+          <p className="font-mono text-[10px] text-z-muted uppercase mt-2">
+            {group.addedFreeQuantity} FREE POSTERS AUTOMATICALLY ADDED
+          </p>
+        )}
+      </div>
+    </div>
+  );
+})}
+
+
     </div>
   )}
 
@@ -399,9 +434,9 @@ const progress =
 
     {/* Cart products */}
     <div className="lg:col-span-8 space-y-12">
-      {cart.map((item) => (
+      {displayCart.map((item) => (
         <div
-          key={item.cartItemId}
+          key={item.displayRowId}
           className="flex flex-col sm:flex-row space-y-6 sm:space-y-0 sm:space-x-10 pb-12 border-b-2 border-z-border last:border-0 group"
         >
           <div className="polaroid w-40 h-52 shrink-0 group-hover:-rotate-2 transition-transform bg-z-paper">
@@ -433,12 +468,14 @@ const progress =
                   </div>
                 </div>
 
-                <button
-                  onClick={() => removeFromCart(item.cartItemId)}
-                  className="bg-z-paper border-2 border-z-border p-3 text-z-ink hover:bg-z-ink hover:text-z-paper transition-all"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                {!item.promotionFree && (
+                  <button
+                    onClick={() => removeFromCart(item.sourceCartItemId)}
+                    className="bg-z-paper border-2 border-z-border p-3 text-z-ink hover:bg-z-ink hover:text-z-paper transition-all"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
               </div>
 
               {item.customSpecs && (
@@ -458,12 +495,21 @@ const progress =
               )}
 
               <p className="text-z-ink mt-8 font-display font-black text-2xl tracking-tighter">
-                {item.promotionFree ? (
-                  <span className="text-green-600">FREE</span>
-                ) : (
-                  `₹${(item.price * item.quantity).toLocaleString()}`
-                )}
-              </p>
+  {item.promotionFree ? (
+    <span className="text-green-600">
+      FREE
+    </span>
+  ) : (
+    `₹${(item.price * item.quantity).toLocaleString()}`
+  )}
+</p>
+
+{item.promotionFree && (
+  <p className="mt-2 inline-flex items-center gap-2 bg-green-100 text-green-700 px-3 py-2 text-[11px] font-mono font-black uppercase">
+    <span>✓</span>
+    QTY: {item.quantity} FREE POSTER{item.quantity > 1 ? 'S' : ''}
+  </p>
+)}
 
               {item.quantity > 1 && (
                 <p className="text-[10px] font-mono text-z-muted mt-1">
@@ -471,17 +517,22 @@ const progress =
                 </p>
               )}
             </div>
-
+{!item.promotionFree && (
             <div className="flex items-center space-x-6 mt-8">
               <label className="text-[12px] font-mono uppercase text-z-muted font-black">
                 Qty:
               </label>
-
+              
               <div className="flex items-center border-2 border-z-border font-display font-bold">
                 <button
-                  onClick={() =>
-                    updateQuantity(item.cartItemId, item.quantity - 1)
-                  }
+          onClick={() =>
+            updateQuantity(
+              item.sourceCartItemId,
+              (item.sourceQuantity ?? item.quantity) - 1
+            )
+          }
+          
+          disabled={item.quantity <= 1}
                   className="px-6 py-3 hover:bg-z-ink hover:text-z-paper"
                 >
                   -
@@ -493,14 +544,18 @@ const progress =
 
                 <button
                   onClick={() =>
-                    updateQuantity(item.cartItemId, item.quantity + 1)
-                  }
-                  className="px-6 py-3 hover:bg-z-ink hover:text-z-paper"
+    updateQuantity(
+      item.sourceCartItemId,
+      (item.sourceQuantity ?? item.quantity) + 1
+    )
+  }   
+                    className="px-6 py-3 hover:bg-z-ink hover:text-z-paper"
                 >
                   +
                 </button>
               </div>
             </div>
+            )}
           </div>
         </div>
       ))}
@@ -514,9 +569,9 @@ const progress =
         </h2>
 
         <div className="space-y-4 mb-8">
-          {cart.map((item) => (
+          {displayCart.map((item) => (
             <div
-              key={item.cartItemId}
+              key={item.displayRowId}
               className="flex justify-between font-mono text-[11px] text-z-muted uppercase"
             >
               <span>{item.title}</span>
@@ -602,21 +657,50 @@ const progress =
           <div className="max-w-2xl mx-auto">
             <div className="space-y-8">
               <div className="border-2 border-z-border p-8 bg-z-paper">
-                <h3 className="text-[11px] font-mono font-black uppercase tracking-widest mb-6 border-b-2 border-z-border pb-4">Order Items ({cart.length})</h3>
-                <div className="space-y-4">
-                  {cart.map(item => (
-                    <div key={item.cartItemId} className="flex justify-between items-center">
-                      <div className="flex items-center gap-4">
-                        <img src={item.image} alt={item.title} className="w-12 h-16 object-cover border border-z-border" />
-                        <div>
-                          <p className="font-display font-black text-sm uppercase">{item.title}</p>
-                          <p className="text-[9px] font-mono text-z-muted uppercase">QTY: {item.quantity} &times; &#8377;{item.price.toLocaleString()}</p>
-                        </div>
-                      </div>
-                      <p className="font-mono font-bold">&#8377;{(item.price * item.quantity).toLocaleString()}</p>
-                    </div>
-                  ))}
-                </div>
+                <h3 className="text-[11px] font-mono font-black uppercase tracking-widest mb-6 border-b-2 border-z-border pb-4">
+  Order Items ({displayCart.reduce(
+    (sum, item) => sum + item.quantity,
+    0
+  )})
+</h3>
+
+<div className="space-y-4">
+  {displayCart.map(item => (
+    <div
+      key={item.displayRowId}
+      className="flex justify-between items-center"
+    >
+      <div className="flex items-center gap-4">
+        <img
+          src={item.image}
+          alt={item.title}
+          className="w-12 h-16 object-cover border border-z-border"
+        />
+
+        <div>
+          <p className="font-display font-black text-sm uppercase">
+            {item.title}
+          </p>
+
+          <p className="text-[9px] font-mono text-z-muted uppercase">
+            QTY: {item.quantity}
+            {item.promotionFree
+              ? " × FREE"
+              : ` × ₹${item.price.toLocaleString()}`}
+          </p>
+        </div>
+      </div>
+
+      <p className={`font-mono font-bold ${
+        item.promotionFree ? "text-green-600" : ""
+      }`}>
+        {item.promotionFree
+          ? "FREE"
+          : `₹${(item.price * item.quantity).toLocaleString()}`}
+      </p>
+    </div>
+  ))}
+</div>
               </div>
 
               <div className="border-2 border-z-border p-8 bg-z-paper">

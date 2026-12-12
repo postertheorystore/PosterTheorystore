@@ -154,7 +154,7 @@ export default function Hero() {
         <div className="absolute inset-0 lg:hidden bg-z-ink/40 pointer-events-none" />
 
         {/* HERO CONTENT */}
-        <div className="relative z-20 flex flex-col items-start p-6 sm:p-10">
+        <div className="relative z-20 flex flex-col bg-transparent items-start p-6 sm:p-10">
 
           {/* Heading */}
           <h1

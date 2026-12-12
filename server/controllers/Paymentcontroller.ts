@@ -285,17 +285,28 @@ export const createPayment = async (req: any, res: Response) => {
   const {
   items,
   address_id,
-  freeItemSelections,
 } = parsed.data;
 
 
 const userId: number = req.user.id;
 
   try {
-    const rawItems = Array.isArray(items) ? items : JSON.parse(items);
+   const submittedItems = Array.isArray(items)
+  ? items
+  : JSON.parse(items);
+
+// Checkout accepts paid cart items only.
+const rawItems = (
+  Array.isArray(items) ? items : JSON.parse(items)
+).filter((item: any) => item.promotionFree !== true);
 
     // 1) Validate + price on the server. The amount below is the ONLY amount ever charged.
-    const quote = await prepareOrder(userId, rawItems, address_id, { uploadImages: false },freeItemSelections);
+    const quote = await prepareOrder(
+  userId,
+  rawItems,
+  address_id,
+  { uploadImages: false }
+);
    if ("status" in quote) {
   return res.status(quote.status).json({
     error: quote.error,
@@ -303,8 +314,7 @@ const userId: number = req.user.id;
 }
     const fingerprint = fingerprintOf(
   rawItems,
-  address_id,
-  freeItemSelections
+  address_id,[]
 );
 
         // 1b) Optional coupon, checked against the SERVER subtotal.
@@ -382,7 +392,7 @@ if (couponCode) {
 
     // 4) No open order: create it (this is where custom images go to Cloudinary).
     if (!order) {
-      const full = await prepareOrder(userId, rawItems, address_id, { uploadImages: true },freeItemSelections);
+      const full = await prepareOrder(userId, rawItems, address_id, { uploadImages: true });
       if ("status" in full) {
         return res.status(full.status).json({
           error: full.error,

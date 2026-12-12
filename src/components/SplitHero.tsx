@@ -77,9 +77,6 @@ export default function SplitPostersHero({
     <section className="relative border-b-4 border-z-border overflow-hidden bg-black ">
       <div className="max-w-[1440px] mx-auto px-6 pt-28 sm:pt-40 pb-20 ">
         <div className="text-center mb-14">
-          <span className="font-mono font-black uppercase tracking-[0.5em] text-xs text-z-muted block mb-6 underline decoration-4 underline-offset-8">
-            {eyebrow}
-          </span>
           <h1 className="font-display font-bold uppercase  tracking-tighter text-5xl text-z-paper sm:text-7xl md:text-8xl leading-[0.9] mb-30">
             {title}
           </h1>

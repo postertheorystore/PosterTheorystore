@@ -151,17 +151,16 @@ const eligibleQuantity = useMemo(() => {
   }, 0);
 }, [cart, promotionSelection?.size]);
 
-    const unlockedFreeQuantity =
-      promotionSelection &&
-      promotionSettings?.is_active &&
-      promotionSettings.id === promotionSelection.promotionId &&
-      promotionSettings.buy_quantity > 0 &&
-      promotionSettings.free_quantity > 0
-        ? Math.floor(
-            eligibleQuantity /
-            (promotionSettings.buy_quantity + promotionSettings.free_quantity)
-          ) * promotionSettings.free_quantity
-        : 0;
+   const unlockedFreeQuantity =
+  promotionSelection &&
+  promotionSettings?.is_active &&
+  promotionSettings.id === promotionSelection.promotionId &&
+  promotionSettings.buy_quantity > 0 &&
+  promotionSettings.free_quantity > 0
+    ? Math.floor(
+        eligibleQuantity / promotionSettings.buy_quantity
+      ) * promotionSettings.free_quantity
+    : 0;
 
     const verifiedPromotionSelection =
       promotionSelection && unlockedFreeQuantity > 0
@@ -463,10 +462,10 @@ const totalPages = Math.ceil(promotionFiltered.length / PAGE_SIZE);
         <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-12">
           <header className="mb-8 sm:mb-16 flex flex-col xl:flex-row xl:items-end justify-between border-b-4 border-z-border pb-6 sm:pb-12 gap-4 sm:gap-8">
             <div className="flex-1 min-w-0">
-              <h1 className="font-display font-bold  text-4xl sm:text-8xl lg:text-9xl uppercase tracking-tighter leading-none  ">
+              <h1 className="font-display font-bold  text-3xl sm:text-6xl lg:text-7xl uppercase tracking-tighter leading-none  ">
                 <span >Collections</span>
               </h1>
-              <p className="text-[14px] sm:text-[30px] font-mono text-red-500 uppercase mt-2 sm:mt-4 tracking-widest">All A series Sizes</p>
+              <p className="text-[10px] sm:text-[20px] font-mono text-red-500 uppercase mt-2 sm:mt-4 tracking-widest">All A series Sizes</p>
             </div>
             {/* Inline search */}
             <form onSubmit={handleLocalSearch} className="relative" ref={searchRef}>
@@ -622,7 +621,19 @@ const totalPages = Math.ceil(promotionFiltered.length / PAGE_SIZE);
                 </div>
               ) : paginated.length > 0 ? (
                 <>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4  gap-y-12 ">
+                  <div className="
+  grid
+  grid-cols-1
+  sm:grid-cols-2
+  lg:grid-cols-3
+  xl:grid-cols-4
+  gap-x-5
+  gap-y-8
+  sm:gap-x-6
+  sm:gap-y-10
+  px-2 sm:px-4
+  py-6
+">
                     {paginated.map((p: any) => (
                       <ProductCard
                           key={p.id}

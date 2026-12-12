@@ -226,7 +226,7 @@ FRAME_SIZES.map((size) => [size.label, "black"])
           <p className="text-[11px] sm:text-[13px] font-mono uppercase tracking-[0.3em] sm:tracking-[0.5em] text-z-ink  mb-2 sm:mb-4">
             Premium_Frames_
           </p>
-          <h1 className="font-display font-black text-5xl sm:text-8xl lg:text-9xl uppercase tracking-tighter leading-none  ">
+          <h1 className="font-display font-bold text-5xl sm:text-8xl lg:text-9xl uppercase tracking-tighter leading-none  ">
             <span >Frames</span>
           </h1>
           <p className="text-[13px] sm:text-[18px] font-mono text-z-muted uppercase mt-3 tracking-widest">
@@ -484,18 +484,15 @@ FRAME_SIZES.map((size) => [size.label, "black"])
         )}
 
         {/* ── CTA Buttons — centered at bottom ── */}
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-4 sm:gap-6 pt-8 border-t-4 border-z-border">
-          <button
-            onClick={() => setView(v => v === 'collection' ? 'none' : 'collection')}
-            className={`flex items-center gap-3 px-8 py-4 border-2 text-[12px] font-mono font-black uppercase tracking-widest transition-all shadow-[6px_6px_0px_0px_var(--color-z-shadow)] hover:shadow-none hover:translate-x-[3px] hover:translate-y-[3px] active:scale-[0.98] ${
-              view === 'collection'
-                ? 'bg-z-ink text-z-paper border-z-ink'
-                : 'bg-z-paper text-z-ink border-z-border hover:bg-z-ink hover:text-z-paper hover:border-z-ink'
-            }`}
-          >
-            <LayoutGrid className="w-4 h-4" />
-            {view === 'collection' ? 'Hide Collection' : 'Browse Collection'}
-          </button>
+       <div className="flex flex-col sm:flex-row items-center justify-center gap-4 sm:gap-6 pt-8 border-t-4 border-z-border">
+  <button
+    onClick={() => navigate('/collection')}
+    className="flex items-center gap-3 px-8 py-4 border-2 text-[12px] font-mono font-black uppercase tracking-widest transition-all shadow-[6px_6px_0px_0px_var(--color-z-shadow)] hover:shadow-none hover:translate-x-[3px] hover:translate-y-[3px] active:scale-[0.98] bg-z-paper text-z-ink border-z-border hover:bg-z-ink hover:text-z-paper hover:border-z-ink"
+  >
+    <LayoutGrid className="w-4 h-4" />
+    Browse Collection
+  </button>
+
 
           <button
             onClick={() => navigate('/customize?size=Bookmark')}

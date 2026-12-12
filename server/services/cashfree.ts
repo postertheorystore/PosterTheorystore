@@ -99,9 +99,15 @@ export const createCashfreeOrder = async (
 ): Promise<CashfreeOrder> => {
   const frontendUrl = (process.env.FRONTEND_URL || "").replace(/\/+$/, "");
 
-  if (!frontendUrl) {
-    throw new CashfreeConfigError("FRONTEND_URL is not set");
-  }
+if (!frontendUrl) {
+  throw new CashfreeConfigError("FRONTEND_URL is not set");
+}
+
+if (!frontendUrl.startsWith("https://")) {
+  throw new CashfreeConfigError(
+    "FRONTEND_URL must use HTTPS for Cashfree payments"
+  );
+}
 
   const publicBackend = (process.env.BACKEND_PUBLIC_URL || "").replace(/\/+$/, "");
 

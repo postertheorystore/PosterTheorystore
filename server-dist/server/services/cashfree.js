@@ -60,6 +60,9 @@ export const createCashfreeOrder = async (input) => {
     if (!frontendUrl) {
         throw new CashfreeConfigError("FRONTEND_URL is not set");
     }
+    if (!frontendUrl.startsWith("https://")) {
+        throw new CashfreeConfigError("FRONTEND_URL must use HTTPS for Cashfree payments");
+    }
     const publicBackend = (process.env.BACKEND_PUBLIC_URL || "").replace(/\/+$/, "");
     const orderMeta = {
         return_url: `${frontendUrl}/payment?order_id={order_id}`,

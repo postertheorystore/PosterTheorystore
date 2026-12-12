@@ -10,6 +10,13 @@ interface Size {
   is_active?: boolean;
 }
 
+interface PromotionTier {
+  id?: number;
+  buy_quantity: number;
+  free_quantity: number;
+  is_active: boolean;
+  sort_order?: number;
+}
 interface Promotion {
   promotion_name: string;
   buy_quantity: number;
@@ -20,6 +27,7 @@ interface Promotion {
   is_active: boolean;
   start_date: string | null;
   end_date: string | null;
+  tiers: PromotionTier[];
 }
 
 const toLocalInput = (value: string | null) => {
@@ -64,6 +72,23 @@ export default function PromotionSettings({
         is_active: !!data.is_active,
         start_date: data.start_date,
         end_date: data.end_date,
+        tiers:
+  Array.isArray(data.tiers) && data.tiers.length > 0
+    ? data.tiers.map((tier: any, index: number) => ({
+        id: tier.id ?? index + 1,
+        buy_quantity: Number(tier.buy_quantity),
+        free_quantity: Number(tier.free_quantity),
+        is_active: tier.is_active !== false,
+        sort_order: tier.sort_order ?? index + 1,
+      }))
+    : [
+        {
+          buy_quantity: Number(data.buy_quantity || 5),
+          free_quantity: Number(data.free_quantity || 3),
+          is_active: true,
+          sort_order: 1,
+        },
+      ],
       });
 
       setStartDate(toLocalInput(data.start_date));
@@ -111,66 +136,167 @@ export default function PromotionSettings({
     });
   };
 
+  const updateTier = (
+  index: number,
+  changes: Partial<PromotionTier>
+) => {
+  if (!promotion) return;
+
+  update({
+    tiers: promotion.tiers.map((tier, i) =>
+      i === index ? { ...tier, ...changes } : tier
+    ),
+  });
+};
+
+const addTier = () => {
+  if (!promotion) return;
+
+  const highestBuyQuantity = Math.max(
+    0,
+    ...promotion.tiers.map(tier => tier.buy_quantity)
+  );
+
+  update({
+    tiers: [
+      ...promotion.tiers,
+      {
+        buy_quantity: highestBuyQuantity + 5,
+        free_quantity: 3,
+        is_active: true,
+        sort_order: promotion.tiers.length + 1,
+      },
+    ],
+  });
+};
+
+const removeTier = (index: number) => {
+  if (!promotion) return;
+
+  update({
+    tiers: promotion.tiers.filter((_, i) => i !== index),
+  });
+};
+
   const savePromotion = async () => {
-    if (!promotion) return;
+  if (!promotion) return;
 
-    if (
-      !Number.isInteger(Number(promotion.buy_quantity)) ||
-      promotion.buy_quantity < 1 ||
-      !Number.isInteger(Number(promotion.free_quantity)) ||
-      promotion.free_quantity < 0
-    ) {
-      setMessage("Enter valid Buy and Free quantities.");
-      return;
-    }
+  if (promotion.tiers.length === 0) {
+    setMessage("Add at least one promotion tier.");
+    return;
+  }
 
-    if (promotion.eligible_materials.length === 0) {
-      setMessage("Select at least one eligible material.");
-      return;
-    }
+  if (
+    promotion.tiers.some(
+      tier =>
+        !Number.isInteger(Number(tier.buy_quantity)) ||
+        tier.buy_quantity < 1 ||
+        !Number.isInteger(Number(tier.free_quantity)) ||
+        tier.free_quantity < 1
+    )
+  ) {
+    setMessage(
+      "Each tier must have a Buy quantity and Free quantity of at least 1."
+    );
+    return;
+  }
 
-    setSaving(true);
-    setMessage("");
+  const sortedTiers = [...promotion.tiers]
+    .sort((a, b) => a.buy_quantity - b.buy_quantity)
+    .map((tier, index) => ({
+      ...tier,
+      buy_quantity: Number(tier.buy_quantity),
+      free_quantity: Number(tier.free_quantity),
+      sort_order: index + 1,
+    }));
 
-    try {
-      const payload = {
-        ...promotion,
-        buy_quantity: Number(promotion.buy_quantity),
-        free_quantity: Number(promotion.free_quantity),
-        start_date: startDate
-          ? new Date(startDate).toISOString()
-          : null,
-        end_date: endDate
-          ? new Date(endDate).toISOString()
-          : null,
-      };
+  if (
+    new Set(sortedTiers.map(tier => tier.buy_quantity)).size !==
+    sortedTiers.length
+  ) {
+    setMessage("Buy quantities must be unique.");
+    return;
+  }
 
-      const response = await api.put(
-        "/api/admin/promotions",
-        payload,
-        h(token)
-      );
+  if (
+    promotion.is_active &&
+    !sortedTiers.some(tier => tier.is_active)
+  ) {
+    setMessage("Enable at least one tier for an active promotion.");
+    return;
+  }
 
-      const saved = response.data.promotion;
+  if (promotion.eligible_materials.length === 0) {
+    setMessage("Select at least one eligible material.");
+    return;
+  }
 
-      setPromotion({
-        ...saved,
-        eligible_size_ids: (saved.eligible_size_ids || []).map(Number),
-        eligible_materials: saved.eligible_materials || [],
-      });
+  const primaryTier =
+    sortedTiers.find(tier => tier.is_active) || sortedTiers[0];
 
-      setStartDate(toLocalInput(saved.start_date));
-      setEndDate(toLocalInput(saved.end_date));
+  setSaving(true);
+  setMessage("");
 
-      setMessage("Global promotion updated successfully.");
-    } catch (error: any) {
-      setMessage(
-        error.response?.data?.error || "Failed to update promotion"
-      );
-    } finally {
-      setSaving(false);
-    }
-  };
+  try {
+    const payload = {
+      promotion_name: promotion.promotion_name,
+
+      // Legacy fields retained for older API consumers.
+      buy_quantity: primaryTier.buy_quantity,
+      free_quantity: primaryTier.free_quantity,
+
+      // New multi-tier configuration.
+      tiers: sortedTiers,
+
+      eligible_size_ids: promotion.eligible_size_ids,
+      eligible_materials: promotion.eligible_materials,
+      include_framed: promotion.include_framed,
+      is_active: promotion.is_active,
+
+      start_date: startDate
+        ? new Date(startDate).toISOString()
+        : null,
+
+      end_date: endDate
+        ? new Date(endDate).toISOString()
+        : null,
+    };
+
+    const response = await api.put(
+      "/api/admin/promotions",
+      payload,
+      h(token)
+    );
+
+    const saved = response.data.promotion;
+
+    setPromotion({
+      ...saved,
+      buy_quantity: Number(saved.buy_quantity),
+      free_quantity: Number(saved.free_quantity),
+      eligible_size_ids: (saved.eligible_size_ids || []).map(Number),
+      eligible_materials: saved.eligible_materials || [],
+      tiers: (saved.tiers || []).map((tier: any, index: number) => ({
+        id: tier.id ?? index + 1,
+        buy_quantity: Number(tier.buy_quantity),
+        free_quantity: Number(tier.free_quantity),
+        is_active: tier.is_active !== false,
+        sort_order: tier.sort_order ?? index + 1,
+      })),
+    });
+
+    setStartDate(toLocalInput(saved.start_date));
+    setEndDate(toLocalInput(saved.end_date));
+
+    setMessage("Promotion tiers updated successfully.");
+  } catch (error: any) {
+    setMessage(
+      error.response?.data?.error || "Failed to update promotion."
+    );
+  } finally {
+    setSaving(false);
+  }
+};
 
   if (loading) {
     return <div className="p-5"><Spinner /></div>;
@@ -224,37 +350,85 @@ export default function PromotionSettings({
           />
         </div>
 
+       <div className="mt-5">
+  <div className="flex justify-between items-center mb-3">
+    <h4 className="text-[10px] font-mono font-black uppercase">
+      Promotion Tiers
+    </h4>
+
+    <button
+      type="button"
+      onClick={addTier}
+      className="bg-z-orange text-white px-3 py-2 text-[9px] font-mono font-bold uppercase"
+    >
+      + Add Tier
+    </button>
+  </div>
+
+  <div className="space-y-3">
+    {promotion.tiers.map((tier, index) => (
+      <div
+        key={index}
+        className="grid grid-cols-1 sm:grid-cols-4 gap-3 border border-z-border/30 p-3"
+      >
         <div>
-          <label className="mb-1 block text-[9px] font-mono uppercase text-z-muted">
+          <label className="text-[9px] uppercase font-mono">
             Buy Quantity
           </label>
           <input
             type="number"
             min="1"
-            max="100"
             className={textCls}
-            value={promotion.buy_quantity}
-            onChange={(e) =>
-              update({ buy_quantity: Number(e.target.value) })
+            value={tier.buy_quantity}
+            onChange={e =>
+              updateTier(index, {
+                buy_quantity: Number(e.target.value),
+              })
             }
           />
         </div>
 
         <div>
-          <label className="mb-1 block text-[9px] font-mono uppercase text-z-muted">
+          <label className="text-[9px] uppercase font-mono">
             Free Quantity
           </label>
           <input
             type="number"
             min="0"
-            max="100"
             className={textCls}
-            value={promotion.free_quantity}
-            onChange={(e) =>
-              update({ free_quantity: Number(e.target.value) })
+            value={tier.free_quantity}
+            onChange={e =>
+              updateTier(index, {
+                free_quantity: Number(e.target.value),
+              })
             }
           />
         </div>
+
+        <label className="flex items-center gap-2 text-[9px] font-mono">
+          <input
+            type="checkbox"
+            checked={tier.is_active}
+            onChange={e =>
+              updateTier(index, {
+                is_active: e.target.checked,
+              })
+            }
+          />
+          Active
+        </label>
+
+        <button
+          type="button"
+          onClick={() => removeTier(index)}
+          className="text-red-500 text-[9px] font-mono uppercase"
+        >
+          Remove Tier
+        </button>
+      </div>
+    ))}
+  </div>
+</div>
       </div>
 
       <div className="mt-5">

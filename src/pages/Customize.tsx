@@ -227,8 +227,8 @@ export default function Customize() {
         {/* Header */}
         <header className="mb-6 sm:mb-12 border-b-4 border-z-border pb-6 sm:pb-10 flex flex-col md:flex-row md:items-end justify-between">
           <div>
-            <h1 className="font-display  text-4xl sm:text-6xl md:text-8xl uppercase tracking-tighter leading-none  ">
-              <span >Design</span> Lab
+            <h1 className="font-display font-bold text-3xl sm:text-4xl md:text-6xl uppercase tracking-tighter leading-none  ">
+              <span >Customize</span> Your Poster Here
             </h1>
           </div>
           
@@ -336,6 +336,7 @@ export default function Customize() {
         )}
 
         {/* New Page Bar */}
+        {pages.length > 0 && (
         <div className="bg-z-paper border-2 border-z-border p-3 sm:p-5 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] sm:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] dark:shadow-[6px_6px_0px_0px_rgba(255,255,255,0.2)] mb-4 sm:mb-6">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
             <div>
@@ -347,6 +348,7 @@ export default function Customize() {
             </button>
           </div>
         </div>
+        )}
 
         {/* Page Tabs */}
         {pages.length > 0 && (
@@ -563,15 +565,37 @@ export default function Customize() {
             </div>
           )
         ) : (
-          <div className="border-4 border-dashed border-z-border py-24 flex flex-col items-center justify-center">
-            <Plus className="w-10 h-10 text-z-ink/30 dark:text-z-ink/40 mb-4" />
-            <p className="font-display   text-3xl uppercase tracking-tighter text-z-ink/60 dark:text-z-ink/70  ">Create a page to start</p>
-            <p className="font-mono text-[12px] uppercase tracking-widest text-z-ink/40 dark:text-z-ink/50 mt-2">Click ADD IMAGE above to begin</p>
-          </div>
-        )}
+  <button
+    type="button"
+    onClick={() => editor.addPage(presetSize || undefined)}
+    className="w-full border-4 border-dashed border-z-border py-24 flex flex-col items-center justify-center cursor-pointer hover:bg-z-ink/5 transition-all group"
+  >
+    <Plus className="w-10 h-10 text-z-ink/30 dark:text-z-ink/40 mb-4 group-hover:scale-110 transition-transform" />
+
+    <p className="font-display text-3xl uppercase tracking-tighter text-z-ink/60 dark:text-z-ink/70">
+      Create a page to start
+    </p>
+
+    <p className="font-mono text-[12px] uppercase tracking-widest text-z-ink/40 dark:text-z-ink/50 mt-2">
+      Click anywhere to create your first design
+    </p>
+  </button>
+)}
 
         {/* Queue */}
-        <PageQueue pages={pages} activePageIdx={activePageIdx} onSelectPage={editor.setActivePageIdx} onClearAll={() => { editor.setPages([]); editor.setActivePageIdx(0); }} sizePrices={sizePrices} layoutPrices={layoutPrices} />
+       {pages.length > 0 && (
+      <PageQueue
+        pages={pages}
+        activePageIdx={activePageIdx}
+        onSelectPage={editor.setActivePageIdx}
+        onClearAll={() => {
+          editor.setPages([]);
+          editor.setActivePageIdx(0);
+        }}
+        sizePrices={sizePrices}
+        layoutPrices={layoutPrices}
+      />
+)}
       </div>
     </div>
   );

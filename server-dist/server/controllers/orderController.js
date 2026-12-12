@@ -9,7 +9,7 @@ const uploadBase64ToCloudinary = async (base64, userId) => {
     return result.secure_url;
 };
 const getPromotionSize = (item) => {
-    return String(item.customSpecs?.size || "").trim().toUpperCase();
+    return String(item.customSpecs?.size || item.promotionSize || item.size || "").trim().toUpperCase();
 };
 const calculateDeliveryCharge = (subtotal, state) => {
     if (subtotal > 750)
@@ -56,41 +56,21 @@ const isEligibleForPromotion = (item, promotion) => {
     }
     return Boolean(getPromotionSize(item));
 };
-const applyBuyXGetYPromotion = async (items, selections = []) => {
+const applyBuyXGetYPromotion = async (items) => {
     const settingsResult = await pool.query(`SELECT
-     buy_quantity,
-     free_quantity,
-     is_active,
-     eligible_size_ids,
-     eligible_materials,
-     include_framed,
-     start_date,
-     end_date
-   FROM promotion_settings
-   WHERE id = 1`);
+       buy_quantity,
+       free_quantity,
+       tiers,
+       is_active,
+       eligible_size_ids,
+       eligible_materials,
+       include_framed,
+       start_date,
+       end_date
+     FROM promotion_settings
+     WHERE id = 1`);
     const promotion = settingsResult.rows[0];
-    const now = Date.now();
-    const withinPromotionDates = !!promotion &&
-        (!promotion.start_date || new Date(promotion.start_date).getTime() <= now) &&
-        (!promotion.end_date || new Date(promotion.end_date).getTime() > now);
-    if (promotion && (!promotion.is_active || !withinPromotionDates)) {
-        promotion.is_active = false;
-    }
-    // Separate free cart rows are used by the current implementation.
-    if (selections.length > 0) {
-        return {
-            ok: false,
-            error: "Please refresh your cart and select your free posters again.",
-        };
-    }
-    if (!promotion?.is_active) {
-        const hasFreeItems = items.some((item) => item.promotionFree === true);
-        if (hasFreeItems) {
-            return {
-                ok: false,
-                error: "The promotion is currently unavailable. Please refresh your cart.",
-            };
-        }
+    if (!promotion) {
         return {
             ok: true,
             processedItems: items,
@@ -98,184 +78,128 @@ const applyBuyXGetYPromotion = async (items, selections = []) => {
             discount: 0,
         };
     }
-    const buyQuantity = Number(promotion.buy_quantity);
-    const freeQuantityPerTier = Number(promotion.free_quantity);
-    if (!Number.isInteger(buyQuantity) ||
-        buyQuantity <= 0 ||
-        !Number.isInteger(freeQuantityPerTier) ||
-        freeQuantityPerTier <= 0) {
+    const now = Date.now();
+    const withinDates = (!promotion.start_date ||
+        new Date(promotion.start_date).getTime() <= now) &&
+        (!promotion.end_date ||
+            new Date(promotion.end_date).getTime() > now);
+    if (!promotion.is_active || !withinDates) {
         return {
-            ok: false,
-            error: "Invalid promotion configuration.",
+            ok: true,
+            processedItems: items,
+            freeQuantity: 0,
+            discount: 0,
         };
     }
-    const bundleSize = buyQuantity + freeQuantityPerTier;
-    // 1. Count original paid poster quantities by size.
-    const paidQuantityBySize = new Map();
+    let tiers;
+    try {
+        tiers = Array.isArray(promotion.tiers)
+            ? promotion.tiers
+            : JSON.parse(promotion.tiers || "[]");
+    }
+    catch {
+        return {
+            ok: false,
+            error: "Invalid promotion tier configuration.",
+        };
+    }
+    const activeTiers = tiers
+        .filter(tier => tier.is_active &&
+        Number.isInteger(Number(tier.buy_quantity)) &&
+        Number(tier.buy_quantity) > 0 &&
+        Number.isInteger(Number(tier.free_quantity)) &&
+        Number(tier.free_quantity) > 0)
+        .sort((a, b) => Number(b.buy_quantity) - Number(a.buy_quantity));
+    if (!activeTiers.length) {
+        return {
+            ok: true,
+            processedItems: items,
+            freeQuantity: 0,
+            discount: 0,
+        };
+    }
+    const itemsBySize = new Map();
+    // Only server-validated, eligible original items count.
     for (const item of items) {
-        if (item.promotionFree === true)
-            continue;
         if (!isEligibleForPromotion(item, promotion))
             continue;
         const size = getPromotionSize(item);
         const quantity = Number(item.quantity);
-        if (!Number.isInteger(quantity) || quantity < 1) {
+        if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100) {
             return {
                 ok: false,
                 error: "Invalid item quantity.",
             };
         }
-        paidQuantityBySize.set(size, (paidQuantityBySize.get(size) || 0) + quantity);
+        const group = itemsBySize.get(size) || [];
+        group.push(item);
+        itemsBySize.set(size, group);
     }
-    // 2. Calculate earned free quantities independently per size.
-    // 2. Calculate earned free quantities independently per size.
-    const earnedFreeBySize = new Map();
-    for (const [size, paidQuantity] of paidQuantityBySize) {
-        const completeBundles = Math.floor(paidQuantity / bundleSize);
-        const remainingQuantity = paidQuantity % bundleSize;
-        const partialFree = Math.min(Math.max(remainingQuantity - buyQuantity, 0), freeQuantityPerTier);
-        const earned = completeBundles * freeQuantityPerTier + partialFree;
-        earnedFreeBySize.set(size, earned);
-    }
-    // 3. Validate manually selected free poster rows.
-    const selectedFreeBySize = new Map();
-    for (const item of items) {
-        if (item.promotionFree !== true)
+    // Record how many units of each actual design become free.
+    const freeByItem = new Map();
+    for (const [, group] of itemsBySize) {
+        const totalQuantity = group.reduce((sum, item) => sum + Number(item.quantity), 0);
+        const tier = activeTiers.find(tier => totalQuantity >= Number(tier.buy_quantity));
+        if (!tier)
             continue;
-        const size = getPromotionSize(item);
-        const quantity = Number(item.quantity);
-        if (!item.cartItemId ||
-            !isEligibleForPromotion(item, promotion) ||
-            !Number.isInteger(quantity) ||
-            quantity < 1 ||
-            Number(item.promotionId) !== 1 ||
-            String(item.promotionSize || "").trim().toUpperCase() !== size) {
-            return {
-                ok: false,
-                error: "Invalid free poster selection. Please select your rewards again.",
-            };
-        }
-        selectedFreeBySize.set(size, (selectedFreeBySize.get(size) || 0) + quantity);
-    }
-    for (const [size, selectedQuantity] of selectedFreeBySize) {
-        const earnedQuantity = earnedFreeBySize.get(size) || 0;
-        if (selectedQuantity > earnedQuantity) {
-            return {
-                ok: false,
-                error: `You have selected more free posters than you earned for ${size}.`,
-            };
-        }
-    }
-    // 4. Decide how many free posters to allocate per size.
-    // Manual selections replace automatic free poster allocation.
-    const freeTargetBySize = new Map();
-    for (const [size, earnedQuantity] of earnedFreeBySize) {
-        const manuallySelected = selectedFreeBySize.get(size) || 0;
-        freeTargetBySize.set(size, manuallySelected > 0 ? manuallySelected : earnedQuantity);
-    }
-    // 5. Allocate free quantities from the original paid poster rows.
-    // Most recently added eligible designs are allocated first.
-    const freeQuantityByItem = new Map();
-    for (const [size, targetQuantity] of freeTargetBySize) {
-        let remaining = targetQuantity;
-        for (let i = items.length - 1; i >= 0 && remaining > 0; i--) {
-            const item = items[i];
-            if (item.promotionFree === true)
-                continue;
-            if (!isEligibleForPromotion(item, promotion))
-                continue;
-            if (getPromotionSize(item) !== size)
-                continue;
+        // First buy_quantity units are paid.
+        // Additional units are free, up to the tier reward.
+        let remainingFree = Math.min(Number(tier.free_quantity), Math.max(0, totalQuantity - Number(tier.buy_quantity)));
+        // Allocate across actual designs, newest first.
+        for (let i = group.length - 1; i >= 0 && remainingFree > 0; i--) {
+            const item = group[i];
             const available = Number(item.quantity);
-            const allocated = Math.min(available, remaining);
+            const allocated = Math.min(available, remainingFree);
             if (allocated > 0) {
-                freeQuantityByItem.set(item, allocated);
-                remaining -= allocated;
+                freeByItem.set(item, allocated);
+                remainingFree -= allocated;
             }
         }
-        if (remaining > 0) {
-            return {
-                ok: false,
-                error: `Unable to allocate free posters for ${size}. Please refresh your cart.`,
-            };
-        }
     }
-    // 6. Build final paid and free order rows.
     const processedItems = [];
     let totalFreeQuantity = 0;
     let totalDiscount = 0;
     for (const item of items) {
         const quantity = Number(item.quantity);
-        // Preserve manually selected free rows.
-        if (item.promotionFree === true) {
-            const verifiedOriginalPrice = Number(item.price);
-            if (!Number.isFinite(verifiedOriginalPrice) ||
-                verifiedOriginalPrice <= 0) {
-                return {
-                    ok: false,
-                    error: "Unable to verify the price of a selected free poster.",
-                };
-            }
-            processedItems.push({
-                ...item,
-                quantity,
-                price: 0,
-                originalPrice: verifiedOriginalPrice,
-                isFree: true,
-                promotionFree: true,
-                promotion: {
-                    name: "Buy X Get Y Free",
-                    buyQuantity,
-                    freeQuantity: freeQuantityPerTier,
-                },
-            });
-            totalFreeQuantity += quantity;
-            totalDiscount += verifiedOriginalPrice * quantity;
-            continue;
-        }
-        const allocatedFree = freeQuantityByItem.get(item) || 0;
+        const allocatedFree = freeByItem.get(item) || 0;
         const paidQuantity = quantity - allocatedFree;
-        // Keep the remaining paid quantity.
+        const originalPrice = Number(item.price);
+        if (!Number.isFinite(originalPrice) ||
+            originalPrice <= 0) {
+            return {
+                ok: false,
+                error: "Unable to verify poster price.",
+            };
+        }
+        // Preserve the paid portion.
         if (paidQuantity > 0) {
             processedItems.push({
                 ...item,
                 quantity: paidQuantity,
+                price: originalPrice,
+                promotionFree: false,
                 promotion: null,
             });
         }
-        // Generate automatic free rows only when no manual selection
-        // was made for this size.
+        // Generate a free row for the same real design.
         if (allocatedFree > 0) {
             const size = getPromotionSize(item);
-            const hasManualSelection = (selectedFreeBySize.get(size) || 0) > 0;
-            if (!hasManualSelection) {
-                const verifiedOriginalPrice = Number(item.price);
-                if (!Number.isFinite(verifiedOriginalPrice) ||
-                    verifiedOriginalPrice <= 0) {
-                    return {
-                        ok: false,
-                        error: "Unable to verify the price of a free poster.",
-                    };
-                }
-                processedItems.push({
-                    ...item,
-                    cartItemId: `${item.cartItemId}-promotion-free`,
-                    quantity: allocatedFree,
-                    price: 0,
-                    originalPrice: verifiedOriginalPrice,
-                    promotionFree: true,
-                    promotionId: 1,
-                    promotionSize: size,
-                    isFree: true,
-                    promotion: {
-                        name: "Buy X Get Y Free",
-                        buyQuantity,
-                        freeQuantity: freeQuantityPerTier,
-                    },
-                });
-                totalFreeQuantity += allocatedFree;
-                totalDiscount += verifiedOriginalPrice * allocatedFree;
-            }
+            processedItems.push({
+                ...item,
+                cartItemId: `${item.cartItemId}-promotion-free`,
+                quantity: allocatedFree,
+                price: 0,
+                originalPrice,
+                promotionFree: true,
+                promotionId: 1,
+                promotionSize: size,
+                isFree: true,
+                promotion: {
+                    name: "Buy X Get Y Free",
+                },
+            });
+            totalFreeQuantity += allocatedFree;
+            totalDiscount += originalPrice * allocatedFree;
         }
     }
     return {
@@ -332,10 +256,10 @@ export const prepareOrder = async (user_id, items, address_id, opts = { uploadIm
     for (const row of materialPricingRows)
         materialPricingMap[row.material] = row.extra_price;
     // Validate and recalculate prices server-side
-    const parsedItems = Array.isArray(items) ? items : JSON.parse(items);
-    if (!parsedItems.length || parsedItems.length > 50) {
-        return fail(400, "Invalid number of items.");
-    }
+    const submittedItems = Array.isArray(items) ? items : JSON.parse(items);
+    // Never accept free reward rows from the browser.
+    // The server generates all promotion rewards itself.
+    const parsedItems = (Array.isArray(items) ? items : JSON.parse(items)).filter((item) => item.promotionFree !== true);
     let serverTotal = 0;
     const processedItems = [];
     for (const item of parsedItems) {
@@ -509,7 +433,7 @@ export const prepareOrder = async (user_id, items, address_id, opts = { uploadIm
         promotionFree: item.promotionFree,
         price: item.price,
     })));
-    const promotionResult = await applyBuyXGetYPromotion(processedItems, freeItemSelections);
+    const promotionResult = await applyBuyXGetYPromotion(processedItems);
     console.log("[PROMOTION] Result:", promotionResult);
     if (promotionResult.ok === false) {
         return fail(400, promotionResult.error);
@@ -670,19 +594,20 @@ export const downloadOrder = async (req, res) => {
 export const getPublicPromotionSettings = async (req, res) => {
     try {
         const { rows } = await pool.query(`SELECT
-      id,
-      promotion_name,
-      buy_quantity,
-      free_quantity,
-      eligible_size_ids,
-      eligible_materials,
-      include_framed,
-      is_active,
-      start_date,
-      end_date
-    FROM promotion_settings
-    WHERE id = 1
-    LIMIT 1`);
+  id,
+  promotion_name,
+  buy_quantity,
+  free_quantity,
+  tiers,
+  eligible_size_ids,
+  eligible_materials,
+  include_framed,
+  is_active,
+  start_date,
+  end_date
+FROM promotion_settings
+WHERE id = 1
+LIMIT 1`);
         if (!rows.length) {
             return res.status(404).json({
                 error: "Promotion settings not found",

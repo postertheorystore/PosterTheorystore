@@ -67,13 +67,13 @@ function AccordionItem({ q, a }: { q: string; a: string }) {
         onClick={() => setOpen(!open)}
         className="w-full flex justify-between items-center py-5 text-left gap-4 group"
       >
-        <span className="font-mono font-bold uppercase tracking-widest text-sm text-z-ink group-hover:text-z-muted transition-colors">
+        <span className="font-mono font-bold uppercase tracking-widest text-sm text-z-ink group-hover:text-black transition-colors">
           {q}
         </span>
         <ChevronDown className={`w-5 h-5 shrink-0 text-z-ink transition-transform duration-300 ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
-        <p className="pb-5 font-mono text-sm text-z-muted leading-relaxed tracking-wide">{a}</p>
+        <p className="pb-5 font-mono text-sm text-black leading-relaxed tracking-wide">{a}</p>
       )}
     </div>
   );
@@ -161,7 +161,7 @@ tl.to(".help-line", {
       );
 
     // Policies / FAQ sections
-    gsap.utils.toArray(".help-section").forEach((section) => {
+    gsap.utils.toArray<HTMLElement>(".help-section").forEach((section) => {
       gsap.fromTo(
         section,
         {
@@ -183,7 +183,7 @@ tl.to(".help-line", {
     });
 
     // Contact card
-    gsap.utils.toArray(".help-card").forEach((card, index) => {
+    gsap.utils.toArray<HTMLElement>(".help-card").forEach((card, index) => {
       gsap.fromTo(
         card,
         {
@@ -264,7 +264,7 @@ tl.to(".help-line", {
       <div className="max-w-[1440px] mx-auto px-6">
 
         <header ref={heroRef} className="mb-24 text-center border-b-4 border-z-border pb-16">
-          <span className="help-reveal text-[14px] font-mono uppercase tracking-[0.5em] text-z-muted font-black mb-10 block underline decoration-4 underline-offset-8">
+          <span className="help-reveal text-[14px] font-mono uppercase tracking-[0.5em] text-black font-black mb-10 block underline decoration-4 underline-offset-8">
             HELP_CENTER
           </span>
           <h1 className="help-reveal help-title font-display font-bold text-6xl md:text-9xl tracking-tighter uppercase leading-[0.85]  ">
@@ -280,7 +280,47 @@ tl.to(".help-line", {
         <div className="max-w-[900px] mx-auto space-y-24">
 
           {/* POLICIES — TOP */}
-          <section id="policies" className="help-section">
+         
+
+          <section id="about" className="help-section grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-16 items-center">
+  <div className="border-2 border-z-border overflow-hidden shadow-[6px_6px_0px_0px_var(--color-z-shadow)]">
+    <img
+      src="https://placehold.co/900x700/111111/ffffff?text=ABOUT+POSTER+THEORY"
+      alt="About Poster Theory"
+      className="w-full h-full object-cover aspect-[4/3]"
+    />
+  </div>
+
+  <div>
+    <p className="font-mono text-[10px] uppercase tracking-[0.3em] text-black mb-3">
+      ABOUT_POSTER_THEORY
+    </p>
+
+    <h2 className="font-display font-black uppercase tracking-tight text-3xl sm:text-4xl mb-6">
+      WE MAKE WALLS WORTH LOOKING AT.
+    </h2>
+
+    <div className="space-y-4 font-mono text-sm text-black leading-relaxed">
+      <p>
+        Poster Theory is a creative platform focused on turning ideas,
+        artwork, and visual stories into posters worth putting on your wall.
+      </p>
+
+      <p>
+        From curated designs to custom creations, we experiment with
+        different formats, materials, and styles to create something
+        that feels personal.
+      </p>
+
+      <p>
+        This is placeholder content for now. We will replace this section
+        with the final Poster Theory story later.
+      </p>
+    </div>
+  </div>
+</section>
+
+ <section id="policies" className="help-section">
             <div className="flex items-center gap-4 mb-6">
               <span className="text-[13px] font-mono font-black uppercase tracking-[0.4em] text-z-ink border-b-2 border-z-border pb-1">
                 POLICIES
@@ -304,44 +344,6 @@ tl.to(".help-line", {
             </div>
           </section>
 
-          <section id="about" className="help-section grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-16 items-center">
-  <div className="border-2 border-z-border overflow-hidden shadow-[6px_6px_0px_0px_var(--color-z-shadow)]">
-    <img
-      src="https://placehold.co/900x700/111111/ffffff?text=ABOUT+POSTER+THEORY"
-      alt="About Poster Theory"
-      className="w-full h-full object-cover aspect-[4/3]"
-    />
-  </div>
-
-  <div>
-    <p className="font-mono text-[10px] uppercase tracking-[0.3em] text-z-muted mb-3">
-      ABOUT_POSTER_THEORY
-    </p>
-
-    <h2 className="font-display font-black uppercase tracking-tight text-3xl sm:text-4xl mb-6">
-      WE MAKE WALLS WORTH LOOKING AT.
-    </h2>
-
-    <div className="space-y-4 font-mono text-sm text-z-muted leading-relaxed">
-      <p>
-        Poster Theory is a creative platform focused on turning ideas,
-        artwork, and visual stories into posters worth putting on your wall.
-      </p>
-
-      <p>
-        From curated designs to custom creations, we experiment with
-        different formats, materials, and styles to create something
-        that feels personal.
-      </p>
-
-      <p>
-        This is placeholder content for now. We will replace this section
-        with the final Poster Theory story later.
-      </p>
-    </div>
-  </div>
-</section>
-
           
 
           {/* FAQ — MIDDLE */}
@@ -356,7 +358,7 @@ tl.to(".help-line", {
                   onClick={() => setActiveSection(activeSection === sec.section ? null : sec.section)}
                   className="flex items-center gap-4 mb-6 group"
                 >
-                  <span className="text-[13px] font-mono font-black uppercase tracking-[0.4em] text-z-ink border-b-2 border-z-border pb-1 group-hover:text-z-muted transition-colors">
+                  <span className="text-[13px] font-mono font-black uppercase tracking-[0.4em] text-z-ink border-b-2 border-z-border pb-1 group-hover:text-black transition-colors">
                     {sec.section}
                   </span>
                   <ChevronDown
@@ -382,17 +384,17 @@ tl.to(".help-line", {
             <ul className="grid grid-cols-1 sm:grid-cols-3 gap-8 font-mono text-sm font-bold uppercase tracking-widest">
               <li className="flex items-start gap-3">
                 <Mail className="w-4 h-5 shrink-0 mt-0.5" />
-                <a href="mailto:support@postertheory.in" className="text-z-muted hover:text-z-ink transition-colors break-all normal-case">
+                <a href="mailto:support@postertheory.in" className="text-black hover:text-z-ink transition-colors break-all normal-case">
                   support@postertheory.in
                 </a>
               </li>
               <li className="flex items-start gap-4">
                 <Phone className="w-5 h-5 shrink-0 mt-0.5" />
-                <span className="text-z-muted">{import.meta.env.VITE_PHONE_NUMBER}</span>
+                <span className="text-black">{import.meta.env.VITE_PHONE_NUMBER}</span>
               </li>
               <li className="flex items-start gap-4">
                 <Clock className="w-5 h-5 shrink-0 mt-0.5" />
-                <span className="text-z-muted">Mon – Sat<br />10:00 AM – 7:00 PM</span>
+                <span className="text-black">Mon – Sat<br />10:00 AM – 7:00 PM</span>
               </li>
             </ul>
           </section>
@@ -449,7 +451,7 @@ function PolicyModal({
             {/* MODAL */}
            <motion.div
               onClick={(e) => e.stopPropagation()}
-              className="relative w-full max-w-[900px] max-h-[80vh] overflow-hidden border-2 border-z-border bg-z-paper shadow-[10px_10px_0px_0px_var(--color-z-shadow)]"
+              className="relative w-full max-w-[900px] max-h-[100vh] overflow-hidden border-2 border-z-border bg-z-paper shadow-[10px_10px_0px_0px_var(--color-z-shadow)]"
               initial={{ opacity: 0, y: 30, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 20, scale: 0.96 }}
@@ -459,9 +461,7 @@ function PolicyModal({
               {/* HEADER */}
               <div className="flex items-center justify-between gap-4 border-b-2 border-z-border p-5 sm:p-7">
                 <div>
-                  <p className="font-mono text-[9px] uppercase tracking-[0.3em] text-z-muted mb-2">
-                    POSTER_THEORY / LEGAL
-                  </p>
+                  
 
                   <h2 className="font-display font-black text-2xl sm:text-4xl uppercase tracking-tighter text-z-ink">
                     {policy}
@@ -553,7 +553,7 @@ function PolicyContent({ policy }: { policy: string }) {
         />
 
         <PolicySection
-          title="18. Governing Law"
+          title="9. Governing Law"
           text="These Terms & Conditions shall be governed by and interpreted in accordance with the laws of India."
         />
       </>
@@ -592,7 +592,7 @@ function PolicyContent({ policy }: { policy: string }) {
         />
 
         <PolicySection
-          title="10. Your Rights"
+          title="7. Your Rights"
           text="You may have the right to access, update, correct, or request deletion of your personal information, subject to applicable legal requirements."
         />
       </>
@@ -626,12 +626,12 @@ function PolicyContent({ policy }: { policy: string }) {
         />
 
         <PolicySection
-          title="9. Damaged Packages"
+          title="6. Damaged Packages"
           text="If your package appears visibly damaged upon delivery, inspect it before accepting it and contact customer support within 48 hours."
         />
 
         <PolicySection
-          title="11. Customized Poster Orders"
+          title="7. Customized Poster Orders"
           text="Customized posters require additional production time. Processing begins after successful payment and submission of all required customization details."
         />
       </>
@@ -645,17 +645,17 @@ function PolicyContent({ policy }: { policy: string }) {
         />
 
         <PolicySection
-          title="Return Request Window"
+          title="2.Return Request Window"
           text="Return or replacement requests must be made within 48 hours of receiving your order. The product should remain unused and in its original condition."
         />
 
         <PolicySection
-          title="2. Non-Returnable Items"
+          title="3. Non-Returnable Items"
           text="Customized or personalized posters, products affected by incorrect customer-provided information, normal color variations, products damaged through misuse, and products returned without prior approval are not eligible for return or refund."
         />
 
         <PolicySection
-          title="3. Customized Poster Orders"
+          title="4. Customized Poster Orders"
           text="Customized posters cannot be returned or refunded unless the product arrives damaged, contains a printing error caused by Poster Theory, or the wrong customized design was printed due to our error."
         />
 
@@ -704,7 +704,7 @@ function PolicyContent({ policy }: { policy: string }) {
         />
 
         <PolicySection
-          title="7. Changes to Orders"
+          title="6. Changes to Orders"
           text="Customers may request changes only if production has not started. Once production begins, changes may not be possible."
         />
       </>
@@ -713,7 +713,7 @@ function PolicyContent({ policy }: { policy: string }) {
 
   return (
     <div>
-      <p className="font-mono text-[11px] sm:text-xs uppercase tracking-wide leading-7 text-z-muted mb-6">
+      <p className="font-mono text-[11px] sm:text-xs uppercase tracking-wide leading-7 text-black mb-6">
         Please read this policy carefully before using our services or placing an order.
       </p>
 
@@ -734,7 +734,7 @@ function PolicySection({
         {title}
       </h3>
 
-      <p className="font-mono text-[11px] sm:text-xs leading-7 text-z-muted">
+      <p className="font-mono text-[11px] sm:text-xs leading-7 text-black">
         {text}
       </p>
     </section>

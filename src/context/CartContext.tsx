@@ -1,14 +1,23 @@
 ﻿import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
-import { generateThumbnail, saveImage, getImage, deleteImage, clearAllImages } from '../lib/imageDB';
+import { generateThumbnail, saveImage,  deleteImage, clearAllImages } from '../lib/imageDB';
 import api from '../lib/api';
 import { useAuth } from './AuthContext';
 
 
 type PricingCategory = 'framed_photo' | 'print_only';
 
+type PromotionTier = {
+  id?: number;
+  buy_quantity: number;
+  free_quantity: number;
+  is_active: boolean;
+  sort_order?: number;
+};
+
 type PromotionSettings = {
   buy_quantity: number;
   free_quantity: number;
+  tiers?: PromotionTier[];
   is_active: boolean;
   eligible_size_ids?: number[];
   eligible_materials?: string[];
@@ -20,6 +29,7 @@ type PromotionSettings = {
 interface CartDisplayItem extends CartItem {
   displayRowId: string;
   sourceCartItemId: string;
+  sourceQuantity?: number;
 }
 
 interface CartItem {
@@ -49,7 +59,7 @@ interface CartItem {
 interface CartContextType {
   cart: CartItem[];
   displayCart: CartDisplayItem[];
-  addToCart: (item: any) => void;
+  addToCart: (item: any) => Promise<boolean>;
   removeFromCart: (cartItemId: string) => void;
   updateQuantity: (cartItemId: string, quantity: number) => void;
   clearCart: () => void;
@@ -82,26 +92,38 @@ const clearGuestCart = () => {
   } catch {}
 };
 
-const getPromotionSize = (item: CartItem): string =>
-  String(
-    item.promotionFree
-      ? item.promotionSize || item.customSpecs?.size || item.size
-      : item.customSpecs?.size || item.size
-  )
-    .trim()
-    .toUpperCase();
+const getPromotionSize = (item: CartItem): string => {
+  const size =
+    item.customSpecs?.size ??
+    item.promotionSize ??
+    item.size ??
+    '';
+
+  return String(size).trim().toUpperCase();
+};
 
 const isPromotionCurrentlyActive = (
   promotion: PromotionSettings | null
 ): boolean => {
-  if (!promotion?.is_active) return false;
+  if (!promotion) {
+    console.log("[PROMOTION DATE DEBUG] No promotion found");
+    return false;
+  }
 
   const now = Date.now();
-  const start = promotion.start_date ? Date.parse(promotion.start_date) : NaN;
-  const end = promotion.end_date ? Date.parse(promotion.end_date) : NaN;
+  const start = promotion.start_date
+    ? Date.parse(promotion.start_date)
+    : null;
+  const end = promotion.end_date
+    ? Date.parse(promotion.end_date)
+    : null;
 
-  return !(Number.isFinite(start) && now < start) &&
-    !(Number.isFinite(end) && now > end);
+
+  return (
+    promotion.is_active === true &&
+    (start === null || (Number.isFinite(start) && now >= start)) &&
+    (end === null || (Number.isFinite(end) && now <= end))
+  );
 };
 
 const isEligiblePaidPoster = (
@@ -110,9 +132,12 @@ const isEligiblePaidPoster = (
 ): boolean => {
   if (item.promotionFree || !promotion) return false;
 
-  const rawMaterial = String(
-    item.customSpecs?.material || ''
-  ).trim().toUpperCase();
+ const rawMaterial = String(
+  item.customSpecs?.material ||
+  (item.priceCategory === 'print_only' ? 'PAPER POSTER' : '')
+)
+  .trim()
+  .toUpperCase();
 
   // "PAPER POSTER" becomes "PAPER".
   const material = rawMaterial.replace(/\s+POSTER$/, '');
@@ -156,58 +181,45 @@ const isEligiblePaidPoster = (
   return Boolean(getPromotionSize(item));
 };  
 
-const getEarnedFreeQuantity = (
-  items: CartItem[],
-  size: string,
-  buyQuantity: number,
-  freeQuantity: number,
-  promotion: PromotionSettings | null
-): number => {
-  if (buyQuantity <= 0 || freeQuantity <= 0) return 0;
 
-  const paidQuantity = items
+const getQualifyingTier = (
+  quantity: number,
+  promotion: PromotionSettings
+): PromotionTier | null => {
+  const tiers = Array.isArray(promotion.tiers)
+    ? promotion.tiers
+    : [];
+
+  const qualifyingTiers = tiers
     .filter(
-      (item) =>
-        !item.promotionFree &&
-        isEligiblePaidPoster(item, promotion) &&
-        getPromotionSize(item) === size
+      tier =>
+        tier.is_active &&
+        Number.isInteger(Number(tier.buy_quantity)) &&
+        Number(tier.buy_quantity) > 0 &&
+        Number.isInteger(Number(tier.free_quantity)) &&
+        Number(tier.free_quantity) > 0 &&
+        Number(tier.buy_quantity) <= quantity
     )
-    .reduce((sum, item) => sum + item.quantity, 0);
+    .sort(
+      (a, b) =>
+        Number(b.buy_quantity) - Number(a.buy_quantity)
+    );
 
-  const bundleSize = buyQuantity + freeQuantity;
-
-  const completeBundles = Math.floor(paidQuantity / bundleSize);
-  const remainingQuantity = paidQuantity % bundleSize;
-
-  const partialFree = Math.min(
-    Math.max(remainingQuantity - buyQuantity, 0),
-    freeQuantity
-  );
-
-  return completeBundles * freeQuantity + partialFree;
+  return qualifyingTiers[0] || null;
 };
+
 
 
 const buildPromotionDisplayCart = (
   items: CartItem[],
   promotion: PromotionSettings | null
 ): CartDisplayItem[] => {
-  const buyQuantity = promotion?.buy_quantity || 0;
-  const freeQuantity = promotion?.free_quantity || 0;
-  const promotionActive = isPromotionCurrentlyActive(promotion);
-  // Quantity removed from paid rows.
-  const paidReductionByItem = new Map<string, number>();
+  const freeByItem = new Map<string, number>();
 
-  // Automatically generated free display rows.
-  const automaticFreeByItem = new Map<string, number>();
-
-  if (
-    promotionActive &&
-    buyQuantity > 0 &&
-    freeQuantity > 0
-  ) {
+  if (promotion && isPromotionCurrentlyActive(promotion)) {
     const itemsBySize = new Map<string, CartItem[]>();
 
+    // Group eligible original cart items by size.
     for (const item of items) {
       if (!isEligiblePaidPoster(item, promotion)) continue;
 
@@ -218,113 +230,76 @@ const buildPromotionDisplayCart = (
       itemsBySize.set(size, group);
     }
 
-    for (const [size, group] of itemsBySize) {
+    for (const [, group] of itemsBySize) {
       const totalQuantity = group.reduce(
-        (sum, item) => sum + item.quantity,
+        (sum, item) =>
+          sum + Math.max(0, Number(item.quantity) || 0),
         0
       );
 
-      const bundleSize = buyQuantity + freeQuantity;
+      const tier = getQualifyingTier(totalQuantity, promotion);
+      if (!tier) continue;
 
-      const completeBundles = Math.floor(totalQuantity / bundleSize);
-      const remainingQuantity = totalQuantity % bundleSize;
-
-      const partialFree = Math.min(
-        Math.max(remainingQuantity - buyQuantity, 0),
-        freeQuantity
+      // The first buy_quantity units remain paid.
+      // Only additional units can use the free reward.
+      let remainingFree = Math.min(
+        Number(tier.free_quantity),
+        Math.max(0, totalQuantity - Number(tier.buy_quantity))
       );
 
-      const automaticallyEarned =
-        completeBundles * freeQuantity + partialFree;
-
-      // Manual selections replace automatic free designs.
-      const manuallySelected = items
-        .filter(
-          (item) =>
-            item.promotionFree === true &&
-            getPromotionSize(item) === size
-        )
-        .reduce((sum, item) => sum + item.quantity, 0);
-
-      const targetFreeQuantity =
-        manuallySelected > 0
-          ? manuallySelected
-          : automaticallyEarned;
-
-      let remaining = targetFreeQuantity;
-
-      // Allocate from the most recently added eligible design first.
-      for (let i = group.length - 1; i >= 0 && remaining > 0; i--) {
+      // Allocate free units from newest design backwards.
+      for (
+        let i = group.length - 1;
+        i >= 0 && remainingFree > 0;
+        i--
+      ) {
         const item = group[i];
+        const available = Math.max(0, Number(item.quantity) || 0);
+        const allocated = Math.min(available, remainingFree);
 
-        const allocated = Math.min(
-          item.quantity,
-          remaining
-        );
-
-        if (allocated <= 0) continue;
-
-        paidReductionByItem.set(item.cartItemId, allocated);
-
-        // Generate free rows only for automatic rewards.
-        if (manuallySelected === 0) {
-          automaticFreeByItem.set(item.cartItemId, allocated);
+        if (allocated > 0) {
+          freeByItem.set(item.cartItemId, allocated);
+          remainingFree -= allocated;
         }
-
-        remaining -= allocated;
       }
     }
   }
 
-  return items.flatMap((item) => {
-    // Preserve manually selected free rows as free.
-    if (item.promotionFree === true) {
-      return [{
-        ...item,
-        price: 0,
-        originalPrice: item.originalPrice ?? item.price,
-        displayRowId: `${item.cartItemId}-free`,
-        sourceCartItemId: item.cartItemId,
-      }];
-    }
+  return items.flatMap(item => {
+    // Never render stale client-generated free rows.
+    if (item.promotionFree) return [];
 
-    const reducedQuantity =
-      paidReductionByItem.get(item.cartItemId) || 0;
+    const purchasedQuantity = Math.max(
+      0,
+      Number(item.quantity) || 0
+    );
 
-    const automaticFreeQuantity =
-      automaticFreeByItem.get(item.cartItemId) || 0;
-
-    const paidQuantity = item.quantity - reducedQuantity;
+    const freeQuantity = freeByItem.get(item.cartItemId) || 0;
+    const paidQuantity = purchasedQuantity - freeQuantity;
 
     const rows: CartDisplayItem[] = [];
 
     if (paidQuantity > 0) {
       rows.push({
-        ...item,
-        quantity: paidQuantity,
-        promotionFree: false,
-        displayRowId: `${item.cartItemId}-paid`,
-        sourceCartItemId: item.cartItemId,
-      });
+      ...item,
+      quantity: paidQuantity,
+      sourceQuantity: purchasedQuantity,
+      price: Number(item.originalPrice ?? item.price),
+      promotionFree: false,
+      displayRowId: `${item.cartItemId}-paid`,
+      sourceCartItemId: item.cartItemId,
+    });
     }
 
-    if (automaticFreeQuantity > 0) {
+    if (freeQuantity > 0) {
       rows.push({
         ...item,
-        quantity: automaticFreeQuantity,
+        quantity: freeQuantity,
+        sourceQuantity: purchasedQuantity,
         price: 0,
-        originalPrice: item.originalPrice ?? item.price,
+        originalPrice: Number(item.originalPrice ?? item.price),
         promotionFree: true,
         displayRowId: `${item.cartItemId}-free`,
-        sourceCartItemId: item.cartItemId,
-      });
-    }
-
-    // Keep products with no promotion allocation visible.
-    if (rows.length === 0) {
-      rows.push({
-        ...item,
-        displayRowId: `${item.cartItemId}-paid`,
         sourceCartItemId: item.cartItemId,
       });
     }
@@ -332,6 +307,9 @@ const buildPromotionDisplayCart = (
     return rows;
   });
 };
+
+
+
 
 
 export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -373,19 +351,7 @@ useEffect(() => {
   const syncTimeout = useRef<any>(null);
   const isInitialSyncing = useRef(false);
 
- useEffect(() => {
-  const loadCart = async () => {
-    try {
-      // your existing cart loading logic
-    } catch (error) {
-      console.error('Failed to load cart:', error);
-    } finally {
-      setCartLoading(false);
-    }
-  };
-
-  loadCart();
-}, []);
+ 
 
   useEffect(() => {
   if (!user || !token) return;
@@ -504,101 +470,78 @@ useEffect(() => {
     }
   };
 
-  const addToCart = async (product: any) => {
-    const cartItemId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    let displayImage = product.image;
-    let isCustom = product.isCustom || false;
+  
+const addToCart = async (product: any): Promise<boolean> => {
+  const cartItemId = `${Date.now()}-${Math.random()
+    .toString(36)
+    .slice(2)}`;
 
-    // Only upload to Cloudinary if it's a custom image (base64 from canvas)
-    // Catalog product images are already Cloudinary URLs - do not re-upload
-    if (isCustom && product.image && product.image.startsWith('data:') && product.image.length > 5000) {
-      if (token) {
-        const cloudUrl = await uploadCustomImage(product.image);
-        if (cloudUrl) {
-          displayImage = cloudUrl;
-        } else {
-          await saveImage(cartItemId, product.image);
-          displayImage = await generateThumbnail(product.image);
-        }
+  let displayImage = product.image;
+  const isCustom = product.isCustom || false;
+
+  // Upload only custom base64 images.
+  if (
+    isCustom &&
+    product.image &&
+    product.image.startsWith('data:') &&
+    product.image.length > 5000
+  ) {
+    if (token) {
+      const cloudUrl = await uploadCustomImage(product.image);
+
+      if (cloudUrl) {
+        displayImage = cloudUrl;
       } else {
         await saveImage(cartItemId, product.image);
         displayImage = await generateThumbnail(product.image);
       }
+    } else {
+      await saveImage(cartItemId, product.image);
+      displayImage = await generateThumbnail(product.image);
     }
+  }
 
-   setCart(prev => [
-  ...prev,
-  {
+  const newItem: CartItem = {
     ...product,
-
-    price: product.promotionFree ? 0 : product.price,
-    originalPrice: product.originalPrice ?? product.price,
-
+    price: Number(product.originalPrice ?? product.price),
+    originalPrice: Number(product.originalPrice ?? product.price),
     image: displayImage,
-    quantity: product.quantity || 1,
+    quantity: Math.max(1, Math.floor(Number(product.quantity) || 1)),
     cartItemId,
     isCustom,
-
     priceCategory: product.priceCategory,
     sizeId: product.sizeId,
 
-    promotionFree: product.promotionFree || false,
-    promotionId: product.promotionId,
-    promotionSize: product.promotionSize,
-  },
-]);
+    // Free quantities are calculated automatically.
+    promotionFree: false,
+    promotionId: undefined,
+    promotionSize: undefined,
   };
+
+  setCart(prev => [...prev, newItem]);
+
+  return true;
+};
+
 
   const removeFromCart = async (cartItemId: string) => {
     try { await deleteImage(cartItemId); } catch {}
     setCart(prev => prev.filter(item => item.cartItemId !== cartItemId));
   };
 
-  const updateQuantity = (cartItemId: string, quantity: number) => {
-  if (quantity < 1) return;
+ const updateQuantity = (
+  cartItemId: string,
+  quantity: number
+) => {
+  if (!Number.isFinite(quantity) || quantity < 1) return;
 
-  setCart((previous) => {
-    const target = previous.find(
-      (item) => item.cartItemId === cartItemId
-    );
-
-    if (!target) return previous;
-
-    // Free selections are limited to the rewards already earned.
-    if (target.promotionFree) {
-      const size = getPromotionSize(target);
-
-      const earned = getEarnedFreeQuantity(
-        previous,
-        size,
-        promotionSettings?.buy_quantity || 0,
-        promotionSettings?.free_quantity || 0,
-        promotionSettings
-      );
-
-      const otherSelected = previous
-        .filter(
-          (item) =>
-            item.promotionFree &&
-            item.cartItemId !== cartItemId &&
-            getPromotionSize(item) === size
-        )
-        .reduce((sum, item) => sum + item.quantity, 0);
-
-      if (otherSelected + quantity > earned) {
-        console.warn(
-          `Only ${Math.max(0, earned - otherSelected)} free poster(s) are available for ${size}.`
-        );
-        return previous;
-      }
-    }
-
-    return previous.map((item) =>
+  setCart(previous =>
+    previous.map(item =>
       item.cartItemId === cartItemId
-        ? { ...item, quantity }
+        ? { ...item, quantity: Math.floor(quantity) }
         : item
-    );
-  });
+    )
+  );
 };
   
 
@@ -614,11 +557,28 @@ useEffect(() => {
   const displayCart = buildPromotionDisplayCart(
   cart,
     promotionSettings
+
+
 );
+
 
 const total = displayCart.reduce((sum, item) => {
   return sum + item.price * item.quantity;
 }, 0);
+console.log("[PROMOTION DISPLAY DEBUG]", {
+  promotionActive: isPromotionCurrentlyActive(promotionSettings),
+  originalCart: cart.map(item => ({
+    quantity: item.quantity,
+    price: item.price,
+    promotionFree: item.promotionFree,
+  })),
+  displayCart: displayCart.map(item => ({
+    quantity: item.quantity,
+    price: item.price,
+    promotionFree: item.promotionFree,
+  })),
+  total,
+});
 
 return (
   <CartContext.Provider
@@ -660,4 +620,3 @@ function createFormDataFromBase64(base64: string): FormData {
   fd.append('image', blob, `custom-${Date.now()}.${mimeType.split('/')[1] || 'png'}`);
   return fd;
 }
-

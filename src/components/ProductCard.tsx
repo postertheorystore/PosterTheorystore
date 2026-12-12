@@ -1,4 +1,5 @@
-﻿import React, { useState } from "react";
+﻿
+import React, { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Heart, ShoppingBag, Eye } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -22,10 +23,7 @@ interface ProductProps {
     promotionId: number;
     quantity: number;
   };
-
-  // Frame support
   frameColor?: "black" | "white";
-
   [key: string]: any;
 }
 
@@ -41,12 +39,9 @@ export default function ProductCard({
     image,
     collection_name,
     layout,
-    available_sizes,
     frameColor,
   } = props;
 
-  // The product currently shown in the drawer (null = closed).
-  // Starts as this card's product; a "You May Also Like" click replaces it.
   const [modalProduct, setModalProduct] = useState<any | null>(null);
   const { isFavourite, toggleFavourite } = useWishlist();
 
@@ -60,19 +55,6 @@ export default function ProductCard({
     Number.isFinite(promotionalPrice) &&
     promotionalPrice > Number(displayPrice);
 
-  const hasFrame = frameColor === "black" || frameColor === "white";
-
-  const frameStyles =
-    frameColor === "white"
-      ? {
-          backgroundColor: "#f0ede8",
-          borderColor: "#d8d3ca",
-        }
-      : {
-          backgroundColor: "#1a1a1a",
-          borderColor: "#111111",
-        };
-
   const openModal = () => setModalProduct(props);
 
   return (
@@ -81,10 +63,18 @@ export default function ProductCard({
         initial={{ opacity: 0, y: 20 }}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, margin: "-60px" }}
-        transition={{ duration: 0.45 }}
-        className="group relative grid lg:grid-col-4 p-3 sm:p-4 bg-z-paper transition-colors duration-300 hover:bg-z-paper"
+        transition={{ duration: 0.4 }}
+        className="
+          group relative flex flex-col
+          bg-z-paper border border-z-ink
+          p-2 sm:p-2.5
+          shadow-[5px_5px_0px_0px_var(--color-z-shadow)]
+          hover:shadow-[8px_8px_0px_0px_var(--color-z-shadow)]
+          hover:-translate-x-0.5 hover:-translate-y-0.5
+          transition-all duration-300
+        "
       >
-        {/* PRODUCT IMAGE AREA */}
+        {/* PRODUCT IMAGE */}
         <div className="relative">
 
           {/* Wishlist */}
@@ -94,137 +84,180 @@ export default function ProductCard({
               e.stopPropagation();
               await toggleFavourite(id);
             }}
-            aria-label={
-              liked
-                ? "Remove from wishlist"
-                : "Add to wishlist"
-            }
-            className="absolute top-3 right-3 z-30 w-9 h-9 flex items-center justify-center bg-z-paper/90 border border-z-border text-z-ink backdrop-blur-sm opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-300"
+            aria-label={liked ? "Remove from wishlist" : "Add to wishlist"}
+            className="
+              absolute top-2 right-2 z-30
+              w-8 h-8 flex items-center justify-center
+              bg-z-paper border border-z-ink text-z-ink
+              opacity-0 translate-y-1
+              group-hover:opacity-100 group-hover:translate-y-0
+              transition-all duration-300
+            "
           >
             <Heart
-              className={`w-4 h-4 transition-all duration-200 ${
-                liked ? "fill-current scale-110" : ""
+              className={`w-4 h-4 ${
+                liked ? "fill-red-500 text-red-500" : ""
               }`}
             />
           </button>
 
-          {/* POSTER + FRAME */}
-          <div
-            className={`
-              relative aspect-[4/5] overflow-hidden border
-              transition-all duration-500 ease-out
-              group-hover:shadow-[8px_8px_0px_0px_var(--color-z-shadow)]
-              group-hover:-translate-x-1
-              group-hover:-translate-y-1
-              ${
-                hasFrame
-                  ? "p-4 sm:p-5 md:p-6"
-                  : "p-4 bg-black"
-              }
-            `}
-            style={hasFrame ? frameStyles : undefined}
-          >
-            {/* Inner mat / poster area */}
-            <div
-              onClick={(e) => {
-                e.stopPropagation();
-                openModal();
-              }}
-              className="relative w-full h-full overflow-hidden bg-white cursor-pointer"
-            >
-              {image ? (
-                <img
-                  src={image}
-                  alt={title}
-                  loading="lazy"
-                  className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.035]"
-                />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center bg-z-paper">
-                  <span className="font-mono text-[10px] text-z-muted uppercase tracking-widest">
-                    No Image
-                  </span>
-                </div>
-              )}
+          {/* Image container with dynamic frame */}
+<div
+  onClick={openModal}
+  className={`
+    relative aspect-[4/5] overflow-hidden
+    cursor-pointer transition-all duration-300
+    ${
+      frameColor === "black"
+        ? "bg-[#171717] p-3 sm:p-4"
+        : frameColor === "white"
+        ? "bg-[#f5f5f2] p-3 sm:p-4"
+        : "bg-transparent border border-z-ink"
+    }
+  `}
+  style={
+    frameColor === "white"
+      ? { border: "1px solid #d8d8d2" }
+      : frameColor === "black"
+      ? { border: "1px solid #111111" }
+      : undefined
+  }
+>
+  <div className="relative w-full h-full overflow-hidden bg-white">
+    {image ? (
+      <img
+        src={image}
+        alt={title}
+        loading="lazy"
+        className="
+          w-full h-full object-cover
+          transition-transform duration-700
+          group-hover:scale-[1.04]
+        "
+      />
+    ) : (
+      <div className="w-full h-full flex items-center justify-center bg-z-paper">
+        <span className="font-mono text-[10px] text-z-muted uppercase tracking-widest">
+          No Image
+        </span>
+      </div>
+    )}
+  </div>
 
-              {/* Subtle image overlay */}
-              <div className="absolute inset-0 bg-black/0 group-hover:bg-black/5 transition-colors duration-500" />
+  {/* Quick View */}
+  <button
+    type="button"
+    onClick={(e) => {
+      e.stopPropagation();
+      openModal();
+    }}
+    className="
+      absolute left-1/2 bottom-4
+      -translate-x-1/2 translate-y-3
+      opacity-0 group-hover:opacity-100
+      group-hover:translate-y-0
+      transition-all duration-300
+      bg-z-paper text-z-ink border border-z-ink
+      px-4 py-2 flex items-center gap-2
+      font-mono text-[9px] font-bold uppercase tracking-wider
+      shadow-[3px_3px_0px_0px_var(--color-z-shadow)]
+      whitespace-nowrap
+    "
+  >
+    <Eye className="w-3.5 h-3.5" />
+    Quick View
+  </button>
+</div>
 
-              {/* Quick View */}
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  openModal();
-                }}
-                className="absolute left-1/2 bottom-5 -translate-x-1/2 translate-y-4 opacity-0 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-400 bg-z-paper text-z-ink border border-z-border px-5 py-2.5 flex items-center gap-2 font-mono text-[9px] font-bold uppercase tracking-[0.15em] whitespace-nowrap shadow-[3px_3px_0px_0px_var(--color-z-shadow)]"
-              >
-                <Eye className="w-3.5 h-3.5" />
-                Quick View
-              </button>
-            </div>
+          {/* Collection label */}
+          <div className="absolute top-2 left-2 z-20 flex items-center gap-1">
+            <span className="bg-z-ink text-z-paper px-2 py-1 text-[8px] font-mono font-bold uppercase tracking-wider">
+              {collection_name || "Poster Theory"}
+            </span>
           </div>
 
-          {/* Layout Badge */}
+          {/* Layout badge */}
           {layout && layout !== "Single" && (
-            <div className="absolute left-3 top-3 z-20 bg-z-ink text-z-paper px-2.5 py-1 text-[8px] font-mono font-bold uppercase tracking-widest">
-              {layout}
+            <div className="absolute bottom-2 right-2 z-20">
+              <span className="bg-yellow-300 text-black border border-black px-2 py-1 text-[8px] font-mono font-black uppercase tracking-wider">
+                {layout}
+              </span>
             </div>
           )}
+
+          {/* Product number */}
+          <span className="
+            absolute top-2 right-2 z-10
+            bg-yellow-300 text-black
+            border border-black
+            px-1.5 py-1
+            font-mono text-[8px] font-black
+          ">
+            #{String(id).padStart(3, "0")}
+          </span>
         </div>
 
         {/* PRODUCT INFORMATION */}
-        <div className="pt-4 px-0.5 flex flex-col items-center justify-center">
+        <div className="flex flex-col pt-3 px-1">
 
-          {/* Collection */}
-          <p className="text-[8px] sm:text-[9px] font-mono font-bold uppercase tracking-[0.22em] text-z-muted mb-1.5">
-            {collection_name || "Poster Theory"}
-          </p>
-
-          {/* Product Title */}
+          {/* Product title */}
           <Link to={`/product/${id}`} className="block">
-            <h3 className="font-display font-bold text-sm sm:text-[15px] uppercase tracking-tight leading-tight text-z-ink line-clamp-2 hover:text-z-muted transition-colors">
+            <h3 className="
+              font-display font-bold
+              text-xs sm:text-sm
+              uppercase tracking-tight leading-tight
+              text-z-ink line-clamp-2
+              hover:text-z-muted transition-colors
+              min-h-[2.5em]
+            ">
               {title}
             </h3>
           </Link>
 
-          {/* Price + Action */}
-          <div className="flex items-end justify-between gap-3 mt-4">
-            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-              <p className="font-display font-black text-lg sm:text-xl text-z-ink leading-none">
+          {/* Yellow accent */}
+          <div className="w-8 h-[3px] bg-yellow-300 mt-2 mb-3" />
+
+          {/* Price and action */}
+          <div className="flex items-center justify-between gap-2">
+
+            <div className="min-w-0">
+              <p className="font-display font-black text-sm sm:text-base text-z-ink leading-tight">
                 {displayPrice != null
-                  ? `From ₹${displayPrice}`
+                  ? `₹${displayPrice}`
                   : "Price unavailable"}
               </p>
 
               {hasPromotionalPrice && (
-                <p className="font-mono text-xs text-z-muted line-through">
+                <p className="font-mono text-[10px] text-z-muted line-through mt-1">
                   ₹{promotionalPrice}
                 </p>
               )}
             </div>
 
-            {/* Add to Cart */}
+            {/* Add button */}
             <button
               type="button"
               onClick={openModal}
-              className="flex items-center justify-center gap-2 bg-z-ink text-z-paper px-3 sm:px-4 py-2.5 font-mono text-[8px] sm:text-[9px] font-bold uppercase tracking-[0.15em] border border-z-ink hover:bg-transparent hover:text-z-ink transition-all duration-300"
+              className="
+                shrink-0 flex items-center justify-center gap-1.5
+                bg-z-ink text-z-paper
+                border border-z-ink
+                px-2.5 sm:px-3 py-2
+                font-mono text-[8px] sm:text-[9px]
+                font-bold uppercase tracking-wider
+                hover:bg-yellow-300 hover:text-black
+                hover:border-black
+                transition-all duration-200
+              "
             >
               <ShoppingBag className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Add</span>
+              <span>Add</span>
             </button>
           </div>
         </div>
-
-        {/* Product Number */}
-        <div className="absolute top-3 left-3 pointer-events-none">
-          <span className="font-mono text-[7px] text-z-muted/60 tracking-widest">
-            #{String(id).padStart(3, "0")}
-          </span>
-        </div>
       </motion.article>
 
-      {/* AnimatePresence lets the drawer play its slide-down exit before unmounting */}
+      {/* PRODUCT MODAL */}
       <AnimatePresence>
         {modalProduct && (
           <ProductModal

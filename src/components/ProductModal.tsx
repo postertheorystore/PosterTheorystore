@@ -316,11 +316,21 @@ useEffect(() => {
     return filtered;
   }, [layouts, productLayoutIds, isSingleOnly]);
 
-  useEffect(() => {
-    if (availableSizes.length > 0 && !visibleSizes.find((s) => s.name === selectedSize)) {
-      setSelectedSize(visibleSizes[0]?.name ?? availableSizes[0].name);
-    }
-  }, [visibleSizes]);
+ useEffect(() => {
+  if (promotionSelection) {
+    setSelectedSize(promotionSelection.size);
+    return;
+  }
+
+  if (
+    availableSizes.length > 0 &&
+    !visibleSizes.some((s) => s.name === selectedSize)
+  ) {
+    setSelectedSize(
+      visibleSizes[0]?.name ?? availableSizes[0].name
+    );
+  }
+}, [visibleSizes, availableSizes, promotionSelection, selectedSize]);
 
   // Auto-enable frame when a frame-only size is selected
   useEffect(() => {
@@ -404,7 +414,10 @@ const isFreeRewardSelection =
   promotionSizeAvailable &&
   selectedSize === promotionSelection.size &&
   selectedMaterial === 'PAPER POSTER' &&
-  !withFrame;
+  !withFrame &&
+  !!selectedSizeObj?.id &&
+  Number.isFinite(price) &&
+  price > 0;
 
 const displayPrice = isFreeRewardSelection ? 0 : price;
 
@@ -420,45 +433,58 @@ const hasPromotionalPrice =
   const nextImg = () => setCurrentImg((prev) => (prev + 1) % images.length);
   const prevImg = () => setCurrentImg((prev) => (prev - 1 + images.length) % images.length);
 
- const handleAddToCart = () => {
+ 
+const handleAddToCart = async () => {
+  if (isPromotionSelection && !isFreeRewardSelection) {
+    return;
+  }
+
   const selectedSizeObj = sizes.find(
     (s) => s.name === selectedSize
   );
 
+  const added = await addToCart({
+    id: product.id,
+    title: product.title,
+    price: isFreeRewardSelection ? 0 : price,
+    originalPrice: price,
+    image: images[0],
+    collection: product.collection_name || '',
+    size: `${selectedSize} ${orientation} - ${selectedLayout}`,
+    quantity,
 
-addToCart({
-  id: product.id,
-  title: product.title,
-  price: isFreeRewardSelection ? 0 : price,
-  originalPrice: price,
-  image: images[0],
-  collection: product.collection_name || '',
-  size: `${selectedSize} ${orientation} - ${selectedLayout}`,
-  quantity,
+    priceCategory: withFrame ? 'framed_photo' : 'print_only',
+    sizeId: selectedSizeObj?.id,
 
-  priceCategory: withFrame ? 'framed_photo' : 'print_only',
-  sizeId: selectedSizeObj?.id,
+    customSpecs: {
+      size: selectedSize,
+      orientation,
+      layout: selectedLayout,
+      panelCount,
+      printStyle,
+      unitCount: quantity,
+      material: selectedMaterial,
+      frame: withFrame ? frameColor : 'None',
+    },
 
-  customSpecs: {
-    size: selectedSize,
-    orientation,
-    layout: selectedLayout,
-    panelCount,
-    printStyle,
-    unitCount: quantity,
-    material: selectedMaterial,
-    frame: withFrame ? frameColor : 'None',
-  },
+    promotionFree: isFreeRewardSelection,
+    promotionId: isFreeRewardSelection
+      ? promotionSelection?.promotionId
+      : undefined,
+    promotionSize: isFreeRewardSelection
+      ? selectedSize
+      : undefined,
+  });
 
-  promotionFree: isFreeRewardSelection,
-  promotionId: isFreeRewardSelection
-    ? promotionSelection?.promotionId
-    : undefined,
-  promotionSize: isFreeRewardSelection
-    ? selectedSize
-    : undefined,
-});
+  // Cart rejected the selection.
+  if (!added) {
+    setError(
+      'You have reached your free poster limit or this product is not eligible.'
+    );
+    return;
+  }
 
+  // Only show success after the cart confirms the addition.
   setAdded(true);
 
   setTimeout(() => {
@@ -466,6 +492,8 @@ addToCart({
     onClose();
   }, 1200);
 };
+
+
   // The priced material list (shown with a frame) replaces the simple toggle, so only one is visible
   const showPricedMaterials = !isNoFrame && withFrame && materialPricing.length > 0;
   const total = displayPrice * quantity;
@@ -913,14 +941,19 @@ const displayTotal = displayUnitPrice * quantity;
             </div>)}
           </div>
 
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.97 }}
-            onClick={handleAddToCart}
-            className={`w-full sm:w-72 py-3.5 text-[11px] font-mono font-black uppercase flex items-center justify-center gap-2 transition-all shadow-[4px_4px_0px_0px_var(--color-z-shadow)] hover:shadow-none hover:translate-x-[2px] hover:translate-y-[2px] ${
-              added ? 'bg-green-500 text-white' : 'bg-z-ink text-z-paper'
-            }`}
-          >
+         <motion.button
+              type="button"
+              disabled={isPromotionSelection && !isFreeRewardSelection}
+              whileTap={{ scale: 0.97 }}
+              onClick={handleAddToCart}
+              className={`w-full sm:w-72 py-3.5 text-[11px] font-mono font-black uppercase flex items-center justify-center gap-2 transition-all shadow-[4px_4px_0px_0px_var(--color-z-shadow)] ${
+                isPromotionSelection && !isFreeRewardSelection
+                  ? 'opacity-40 cursor-not-allowed'
+                  : 'hover:shadow-none hover:translate-x-[2px] hover:translate-y-[2px]'
+              } ${
+                added ? 'bg-green-500 text-white' : 'bg-z-ink text-z-paper'
+              }`}
+            >
             <AnimatePresence mode="wait" initial={false}>
               <motion.span
                 key={added ? 'added' : 'idle'}

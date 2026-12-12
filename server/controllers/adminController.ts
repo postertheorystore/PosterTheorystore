@@ -42,6 +42,73 @@ const normalizeTags = (tags: unknown): string[] => {
   ];
 };
 
+
+type PromotionTier = {
+  id: number;
+  buy_quantity: number;
+  free_quantity: number;
+  is_active: boolean;
+  sort_order: number;
+};
+
+const validatePromotionTiers = (
+  input: unknown
+): PromotionTier[] | null => {
+  if (!Array.isArray(input) || input.length > 50) {
+    return null;
+  }
+
+  const tiers: PromotionTier[] = [];
+
+  for (let index = 0; index < input.length; index++) {
+    const tier = input[index];
+
+    if (!tier || typeof tier !== "object") {
+      return null;
+    }
+
+    const buyQuantity = Number(tier.buy_quantity);
+    const freeQuantity = Number(tier.free_quantity);
+
+    if (
+      !Number.isInteger(buyQuantity) ||
+      buyQuantity < 1 ||
+      buyQuantity > 10000 ||
+      !Number.isInteger(freeQuantity) ||
+      freeQuantity < 1 ||
+      freeQuantity > 10000
+    ) {
+      return null;
+    }
+
+    tiers.push({
+      id: Number.isInteger(Number(tier.id)) && Number(tier.id) > 0
+        ? Number(tier.id)
+        : index + 1,
+      buy_quantity: buyQuantity,
+      free_quantity: freeQuantity,
+      is_active: tier.is_active === undefined
+        ? true
+        : parseBool(tier.is_active),
+      sort_order: Number.isInteger(Number(tier.sort_order))
+        ? Number(tier.sort_order)
+        : index + 1,
+    });
+  }
+
+  // A Buy quantity must be unique within one promotion.
+  const buyQuantities = tiers.map(tier => tier.buy_quantity);
+
+  if (new Set(buyQuantities).size !== buyQuantities.length) {
+    return null;
+  }
+
+  return tiers.sort(
+    (a, b) =>
+      a.buy_quantity - b.buy_quantity ||
+      a.sort_order - b.sort_order
+  );
+};
 // ========== DASHBOARD ==========
 export const getDashboard = async (req: Request, res: Response) => {
   try {
@@ -892,12 +959,13 @@ export const getPromotionSettings = async (req: Request, res: Response) => {
   }
 };
 
-export const updatePromotionSettings = async (req: Request, res: Response) => {
+export const updatePromotionSettings = async (
+  req: Request,
+  res: Response
+) => {
   try {
     const {
       promotion_name,
-      buy_quantity,
-      free_quantity,
       eligible_size_ids,
       eligible_materials,
       include_framed,
@@ -906,35 +974,106 @@ export const updatePromotionSettings = async (req: Request, res: Response) => {
       end_date,
     } = req.body;
 
-    // Validate quantities
-    const buyQuantity = Number(buy_quantity);
-    const freeQuantity = Number(free_quantity);
+    // Fetch current settings for backward compatibility.
+    const currentResult = await pool.query(
+      `SELECT * FROM promotion_settings WHERE id = 1`
+    );
 
-    if (!Number.isInteger(buyQuantity) || buyQuantity < 1 || buyQuantity > 100) {
-      return res.status(400).json({
-        error: "Buy quantity must be between 1 and 100",
+    if (!currentResult.rows.length) {
+      return res.status(404).json({
+        error: "Promotion settings not found. Run the database setup first.",
       });
     }
 
-    if (!Number.isInteger(freeQuantity) || freeQuantity < 0 || freeQuantity > 100) {
-      return res.status(400).json({
-        error: "Free quantity must be between 0 and 100",
-      });
+    const current = currentResult.rows[0];
+
+    // Support both the new tiers payload and the old single-tier payload.
+    let tiers: PromotionTier[];
+
+    if (req.body.tiers !== undefined) {
+      const validatedTiers = validatePromotionTiers(req.body.tiers);
+
+      if (!validatedTiers) {
+        return res.status(400).json({
+          error:
+            "Invalid promotion tiers. Each tier requires a unique positive Buy quantity and positive Free quantity.",
+        });
+      }
+
+      tiers = validatedTiers;
+    } else if (
+      req.body.buy_quantity !== undefined ||
+      req.body.free_quantity !== undefined
+    ) {
+      const buyQuantity = Number(
+        req.body.buy_quantity ?? current.buy_quantity
+      );
+      const freeQuantity = Number(
+        req.body.free_quantity ?? current.free_quantity
+      );
+
+      const validatedTiers = validatePromotionTiers([
+        {
+          id: 1,
+          buy_quantity: buyQuantity,
+          free_quantity: freeQuantity,
+          is_active: true,
+          sort_order: 1,
+        },
+      ]);
+
+      if (!validatedTiers) {
+        return res.status(400).json({
+          error: "Invalid Buy and Free quantities.",
+        });
+      }
+
+      tiers = validatedTiers;
+    } else {
+      tiers = validatePromotionTiers(current.tiers || []) || [];
     }
 
-    // Validate eligible sizes
+    const promotionActive =
+      is_active === undefined
+        ? current.is_active
+        : parseBool(is_active);
+
     if (
-      !Array.isArray(eligible_size_ids) ||
-      eligible_size_ids.some(
-        (id: unknown) => !Number.isInteger(Number(id)) || Number(id) <= 0
+      promotionActive &&
+      !tiers.some(tier => tier.is_active)
+    ) {
+      return res.status(400).json({
+        error: "An active promotion must have at least one active tier.",
+      });
+    }
+
+    // Keep legacy columns synchronized with the first active tier.
+    const primaryTier =
+      tiers.find(tier => tier.is_active) || tiers[0];
+
+    if (!primaryTier) {
+      return res.status(400).json({
+        error: "At least one promotion tier is required.",
+      });
+    }
+
+    // Validate eligible sizes.
+    const sizeInput =
+      eligible_size_ids ?? current.eligible_size_ids ?? [];
+
+    if (
+      !Array.isArray(sizeInput) ||
+      sizeInput.some(
+        (id: unknown) =>
+          !Number.isInteger(Number(id)) || Number(id) <= 0
       )
     ) {
       return res.status(400).json({
-        error: "Eligible size IDs must be an array of valid IDs",
+        error: "Eligible size IDs must be an array of valid IDs.",
       });
     }
 
-    const sizeIds = [...new Set(eligible_size_ids.map(Number))];
+    const sizeIds = [...new Set(sizeInput.map(Number))];
 
     if (sizeIds.length > 0) {
       const sizeCheck = await pool.query(
@@ -944,69 +1083,71 @@ export const updatePromotionSettings = async (req: Request, res: Response) => {
 
       if (sizeCheck.rows.length !== sizeIds.length) {
         return res.status(400).json({
-          error: "One or more selected sizes do not exist",
+          error: "One or more selected sizes do not exist.",
         });
       }
     }
 
-    // Validate materials
+    // Validate eligible materials.
     const allowedMaterials = ["PAPER", "METALLIC"];
+    const materialInput =
+      eligible_materials ?? current.eligible_materials ?? ["PAPER"];
 
     if (
-      !Array.isArray(eligible_materials) ||
-      eligible_materials.some(
+      !Array.isArray(materialInput) ||
+      materialInput.some(
         (material: unknown) =>
           typeof material !== "string" ||
           !allowedMaterials.includes(material.toUpperCase())
       )
     ) {
       return res.status(400).json({
-        error: "Invalid eligible materials",
+        error: "Invalid eligible materials.",
       });
     }
 
     const materials = [
-      ...new Set(eligible_materials.map((m: string) => m.toUpperCase())),
+      ...new Set(
+        materialInput.map((material: string) =>
+          material.toUpperCase()
+        )
+      ),
     ];
 
-    // Validate dates
-    const startDate = start_date || null;
-    const endDate = end_date || null;
+    // Validate dates.
+    const startDate =
+      start_date !== undefined
+        ? start_date || null
+        : current.start_date;
+
+    const endDate =
+      end_date !== undefined
+        ? end_date || null
+        : current.end_date;
 
     if (
       (startDate && Number.isNaN(Date.parse(startDate))) ||
       (endDate && Number.isNaN(Date.parse(endDate)))
     ) {
-      return res.status(400).json({ error: "Invalid promotion date" });
+      return res.status(400).json({
+        error: "Invalid promotion date.",
+      });
     }
 
-    if (startDate && endDate && new Date(startDate) > new Date(endDate)) {
+    if (
+      startDate &&
+      endDate &&
+      new Date(startDate) > new Date(endDate)
+    ) {
       return res.status(400).json({
-        error: "End date must be after start date",
+        error: "End date must be after start date.",
       });
     }
 
     const name = sanitizeText(
-      promotion_name || "Buy X Get Y Free",
+      promotion_name ?? current.promotion_name,
       100
-    );
-    const dbCheck = await pool.query(`
-      SELECT
-        current_database() AS database_name,
-        current_schema() AS schema_name,
-        current_setting('search_path') AS search_path,
-        to_regclass('promotion_settings') AS resolved_table
-    `);
-
-    const columnCheck = await pool.query(`
-      SELECT table_schema, column_name
-      FROM information_schema.columns
-      WHERE table_name = 'promotion_settings'
-      ORDER BY table_schema, ordinal_position
-    `);
-
-console.log("[PROMOTION DB CHECK]", dbCheck.rows);
-console.log("[PROMOTION COLUMNS]", columnCheck.rows);
+    ) || "Buy X Get Y Free";
 
     const { rows } = await pool.query(
       `UPDATE promotion_settings
@@ -1014,42 +1155,43 @@ console.log("[PROMOTION COLUMNS]", columnCheck.rows);
          promotion_name = $1,
          buy_quantity = $2,
          free_quantity = $3,
-         eligible_size_ids = $4::jsonb,
-         eligible_materials = $5::jsonb,
-         include_framed = $6,
-         is_active = $7,
-         start_date = $8,
-         end_date = $9,
-         updated_by = $10,
+         tiers = $4::jsonb,
+         eligible_size_ids = $5::jsonb,
+         eligible_materials = $6::jsonb,
+         include_framed = $7,
+         is_active = $8,
+         start_date = $9,
+         end_date = $10,
+         updated_by = $11,
          updated_at = NOW()
        WHERE id = 1
        RETURNING *`,
       [
         name,
-        buyQuantity,
-        freeQuantity,
+        primaryTier.buy_quantity,
+        primaryTier.free_quantity,
+        JSON.stringify(tiers),
         JSON.stringify(sizeIds),
         JSON.stringify(materials),
-        parseBool(include_framed),
-        parseBool(is_active),
+        include_framed !== undefined
+          ? parseBool(include_framed)
+          : current.include_framed,
+        promotionActive,
         startDate,
         endDate,
         (req as any).user?.id || null,
       ]
     );
 
-    if (!rows.length) {
-      return res.status(404).json({
-        error: "Promotion settings not found. Run the database setup first.",
-      });
-    }
-
     res.json({
-      message: "Global promotion updated successfully",
+      message: "Promotion tiers updated successfully.",
       promotion: rows[0],
     });
   } catch (err) {
     console.error("Update promotion settings error:", err);
-    res.status(500).json({ error: "Failed to update promotion settings" });
+
+    res.status(500).json({
+      error: "Failed to update promotion settings.",
+    });
   }
 };
